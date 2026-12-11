@@ -45,7 +45,9 @@ jobs:
           if ($code -ne 0) {
             $tail = (Get-Content build.log -Tail 150) -join "`n"
             "## Windows packaging failed`n`n``````text`n$tail`n``````" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Encoding utf8 -Append
-            Write-Host "::error title=Windows packaging failed::Open the step summary for the last 150 log lines."
+            $message = (Get-Content build.log -Raw) -replace "`r?`n", ' | '
+            if ($message.Length -gt 3500) { $message = $message.Substring($message.Length - 3500) }
+            Write-Host "::error title=Windows packaging failed::$message"
             exit $code
           }
         env:
