@@ -14,9 +14,9 @@
     "build:electron": "tsc -p tsconfig.electron.json",
     "build": "npm run typecheck && npm run build:renderer && npm run build:electron",
     "test": "vitest run",
-    "dist:win": "npm run build && electron-builder --win --config electron-builder.yml",
-    "dist:portable": "npm run build && electron-builder --win portable --config electron-builder.yml",
-    "dist:installer": "npm run build && electron-builder --win nsis --config electron-builder.yml",
+    "dist:win": "npm run build && electron-builder --win --publish never --config electron-builder.yml",
+    "dist:portable": "npm run build && electron-builder --win portable --publish never --config electron-builder.yml",
+    "dist:installer": "npm run build && electron-builder --win nsis --publish never --config electron-builder.yml",
     "preview": "vite preview --host 0.0.0.0 --port 4173"
   },
   "dependencies": {
