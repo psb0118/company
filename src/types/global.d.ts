@@ -13,7 +13,7 @@ export interface CorporateEmpireApi {
   platform: string;
   appVersion: string;
   saves: {
-    list: () => Promise<ElectronSaveSummary[]>;
+    list: () => Promise<{ ok: boolean; data?: ElectronSaveSummary[]; error?: string }>;
     read: (slot: string) => Promise<{ ok: boolean; data?: unknown; error?: string }>;
     write: (doc: unknown) => Promise<{ ok: boolean; error?: string }>;
     remove: (slot: string) => Promise<{ ok: boolean; error?: string }>;

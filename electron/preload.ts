@@ -24,7 +24,7 @@ const api = {
   platform: process.platform as string,
   appVersion: process.env.npm_package_version ?? '1.0.0',
   saves: {
-    list: (): Promise<SaveSummary[]> => ipcRenderer.invoke(SAVE_CHANNELS.list),
+    list: (): Promise<{ ok: boolean; data?: SaveSummary[]; error?: string }> => ipcRenderer.invoke(SAVE_CHANNELS.list),
     read: (slot: string): Promise<{ ok: boolean; data?: unknown; error?: string }> =>
       ipcRenderer.invoke(SAVE_CHANNELS.read, slot),
     write: (doc: unknown): Promise<{ ok: boolean; error?: string }> =>

@@ -66,8 +66,9 @@ export async function listSaves(): Promise<SaveSummary[]> {
   const api = bridge();
   if (api) {
     try {
-      const rows = await api.saves.list();
-      return rows
+      const result = await api.saves.list();
+      if (!result.ok || !result.data) return [];
+      return result.data
         .map((row) => ({
           slot: row.slot,
           label: row.label,

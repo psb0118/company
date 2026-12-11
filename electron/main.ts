@@ -17,11 +17,16 @@ const isDev = !!process.env.VITE_DEV_SERVER_URL;
 const smokeMode = process.argv.includes('--smoke-test') || process.env.CORPORATE_EMPIRE_SMOKE === '1';
 const smokeDir = process.env.CORPORATE_EMPIRE_SMOKE_DIR ?? path.join(os.tmpdir(), 'corporate-empire-smoke');
 
+const testUserData = process.env.CORPORATE_EMPIRE_USER_DATA;
+
 if (smokeMode) {
   fs.mkdirSync(smokeDir, { recursive: true });
   app.setPath('userData', smokeDir);
   app.disableHardwareAcceleration();
   app.commandLine.appendSwitch('disable-gpu');
+} else if (testUserData) {
+  fs.mkdirSync(testUserData, { recursive: true });
+  app.setPath('userData', testUserData);
 }
 
 function writeSmokeResult(result: Record<string, unknown>): void {

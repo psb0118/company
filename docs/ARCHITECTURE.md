@@ -128,7 +128,8 @@ Electron 연결은 `electron/main.ts`가 `app.getPath('userData')`를 넘기는 
 5. `release/*.exe`가 2개 이상인지 확인
 6. 패키지된 `win-unpacked\CORPORATE EMPIRE.exe`를 `--smoke-test`로 실행
 7. SQLite 파일과 백업 파일이 만들어졌는지 확인
-8. 실행 파일을 `corporate-empire-windows-<실행 번호>` 이름으로 업로드
+8. Playwright로 패키지 앱을 실행해 창업, 저장, 새로고침, 불러오기를 확인
+9. 실행 파일을 `corporate-empire-windows-<실행 번호>` 이름으로 업로드
 
 실행 파일이 없으면 CI가 실패합니다. `Actions` 탭의 실행 결과와 `Artifacts`에서 파일을 확인할 수 있습니다.
 
@@ -158,8 +159,31 @@ Get-Content "$env:TEMP\corporate-empire-smoke\smoke-result.json"
 CI는 이 검사가 실패하면 실행 파일을 업로드하지 않습니다.
 스모크 테스트는 패키지 실행과 SQLite 저장을 확인합니다. 전체 화면 UI 동작은 확인하지 않습니다.
 
-## 11. 알려진 제한
+## 11. UI 저장/불러오기 스모크
+
+`scripts/ui-smoke.mjs`는 `playwright-core`로 패키지 앱을 실행합니다.
+임시 사용자 데이터 폴더를 넘기고 다음 흐름을 실제 UI로 수행합니다.
+
+1. 창업 화면에서 기업명을 입력하고 창업합니다.
+2. 대시보드에서 `저장`을 누릅니다.
+3. preload의 `saves.list()`와 `saves.read('slot1')`로 IPC 저장을 확인합니다.
+4. 임시 폴더의 `db\corporate-empire.sqlite` 파일을 확인합니다.
+5. 페이지를 새로고침합니다.
+6. `이어서 플레이`에서 방금 저장한 카드의 `불러오기`를 누릅니다.
+7. 대시보드에 같은 기업명이 표시되는지 확인합니다.
+
+실행:
+
+```powershell
+npm run smoke:ui
+```
+
+기본 대상은 `release\win-unpacked\CORPORATE EMPIRE.exe`입니다. 다른 경로는 첫 인자로 넘깁니다.
+
+이 검사는 IPC와 렌더러의 저장·불러오기 경로를 확인합니다. 전체 화면의 모든 버튼을 검사하지는 않습니다.
+
+## 12. 알려진 제한
 
 - 멀티플레이 서버는 포함하지 않았습니다.
-- Windows 실행 파일과 설치 프로그램은 CI가 Windows에서 빌드·검증합니다. 스모크 테스트는 패키지 실행과 SQLite 저장을 확인하지만, 전체 UI를 실행해 보지는 않습니다.
+- Windows 실행 파일과 설치 프로그램은 CI가 Windows에서 빌드·검증합니다. UI 스모크 테스트는 창업, 저장, 새로고침, 불러오기만 확인합니다. 전체 화면의 모든 동작을 자동으로 검사하지는 않습니다.
 - 3D 도시는 WebGL이 필요합니다. WebGL을 사용할 수 없으면 시설 관리는 목록 UI로 계속 동작합니다.

@@ -95,6 +95,20 @@ jobs:
           Get-Item $db | Select-Object FullName, Length
           'Packaged app started. SQLite save and backup were created.'
 
+      - name: UI smoke test packaged app
+        shell: pwsh
+        run: |
+          npm run smoke:ui *>&1 | Tee-Object -FilePath ui-smoke.log
+          $code = $LASTEXITCODE
+          if ($code -ne 0) {
+            $tail = (Get-Content ui-smoke.log -Tail 80) -join "`n"
+            "## UI smoke failed`n`n``````text`n$tail`n``````" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Encoding utf8 -Append
+            $message = $tail -replace "`r?`n", ' | '
+            if ($message.Length -gt 3000) { $message = $message.Substring($message.Length - 3000) }
+            Write-Host "::error title=UI smoke failed::$message"
+            exit $code
+          }
+
       - name: Upload installers
         uses: actions/upload-artifact@v4
         with:
@@ -112,5 +126,8 @@ jobs:
             build.log
             smoke-stdout.log
             smoke-stderr.log
+            ui-smoke.log
+            ui-smoke-failure.png
+            ui-smoke-result.json
           if-no-files-found: ignore
           retention-days: 14
