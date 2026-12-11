@@ -1,0 +1,137 @@
+# CORPORATE EMPIRE — 구조와 운영 문서
+
+## 1. 실행 구조
+
+```
+Electron main process
+  ├─ BrowserWindow (contextIsolation, sandbox, nodeIntegration off)
+  ├─ preload: 제한된 IPC API만 노출
+  └─ SQLite 저장소 (better-sqlite3, userData 폴더)
+
+Renderer (React + TypeScript + Vite)
+  ├─ src/game       순수 시뮬레이션 엔진
+  ├─ src/store      Zustand 게임 상태/명령
+  ├─ src/features   경영 화면 14개
+  ├─ src/city       Three.js 도시
+  └─ src/services   저장/불러오기 어댑터
+```
+
+게임 상태는 UI 컴포넌트 안에서 수정하지 않습니다. UI는 `store.act()`로 명령을 보내고,
+엔진이 반환한 결과만 표시합니다. 이 분리는 이후 서버 권한 멀티플레이로 옮기기 위한 전제입니다.
+
+## 2. 시뮬레이션 시간
+
+- `GameEngine.stepDay()`가 하루를 정확히 한 번 처리합니다.
+- `GameLoop`은 실제 시간을 누적해 고정 스텝으로 하루씩 소비합니다. 남은 시간은 버리지 않고 다음 프레임으로 이월합니다.
+- 배속: 정지, 1x(3초/일), 2x, 3x, 5x.
+- 일일 결산: 생산, 판매, 인건비, 마케팅, R&D, 유지비, 이자, 재고.
+- 월간 결산(30일): 법인세, 손익계산서, 재무상태표 스냅샷, 신용등급, 주가, AI 의사결정, 거시경제.
+- 연간 결산(360일): 12개월 실적 합산, 연간 결산 뉴스, 이력 저장.
+
+## 3. 경제 계산
+
+- 수요: 시장 규모 × 경기/소비심리/산업성장 × 제품 매력도 / (추적 기업 + 기타 사업자).
+- 매력도: 품질, 브랜드, 기술, 유통, 평판, 가격 탄력성, 전략 보정.
+- 생산 능력은 시설 레벨과 생산 조직 역량으로 결정되며, 원가 기준 능력을 제품 원가로 나눠 수량을 계산합니다.
+- 재고는 실제 생산량과 판매량의 차이로만 변합니다. 판매하지 못한 수요는 `lostUnits`로 기록됩니다.
+- 현금은 `addCash()`만 변경하며, 모든 변동은 거래 원장에 기록됩니다.
+- 재무상태표의 자산 = 현금 + 재고 + 시설 장부가액, 자본 = 자산 − 부채로 항상 일치합니다.
+- 세금, 이자, 배당, 대출, 신주 발행, IPO, M&A는 모두 실제 현금 이동을 동반합니다.
+
+## 4. 저장과 복구
+
+- 위치: `%APPDATA%\corporate-empire\db\corporate-empire.sqlite` (설치 폴더 아님).
+- 슬롯: `autosave`, `slot1`~`slot3`.
+- 저장 시 이전 데이터는 `backups\`에 JSON으로 보존하고 슬롯당 최근 10개를 유지합니다.
+- 불러오기 전 Zod 스키마로 검증합니다. 손상된 데이터는 거부하고 백업을 사용합니다.
+- `reconcileWorld()`가 이전 버전에 없는 필드를 기본값으로 채웁니다. 상위 버전 세이브는 거부합니다.
+- Electron 종료 시 렌더러에 저장을 요청하고 최대 3초 기다린 뒤 종료합니다.
+
+## 5. 보안
+
+- `contextIsolation: true`, `nodeIntegration: false`, `sandbox: true`.
+- preload는 저장/불러오기 채널만 노출합니다.
+- IPC는 송신 프레임 URL과 슬롯 이름을 검사하고, 저장 문서를 Zod로 검증하며 24MB를 초과하면 거부합니다.
+- DB는 메인 프로세스만 접근합니다. 렌더러는 파일 경로를 알 수 없습니다.
+- 외부 링크는 https만 OS 브라우저로 열고, 새 창은 차단합니다.
+- CSP로 외부 스크립트를 차단합니다.
+
+## 6. Windows 배포
+
+개발 실행:
+
+```
+npm install
+npm run dev:electron
+```
+
+일반 빌드와 테스트:
+
+```
+npm run typecheck
+npm test
+npm run build
+```
+
+Windows 패키징은 Windows PC에서 실행합니다. (Linux에서 만든 실행 파일은 검증되지 않았습니다.)
+
+```
+npm run dist:win          # portable + installer
+npm run dist:portable     # 무설치 실행판
+npm run dist:installer    # NSIS 설치 프로그램
+```
+
+결과물은 `release/`에 생성됩니다. `electron-builder.yml`에 시작 메뉴, 바탕화면 바로가기,
+설치 경로 선택, 제거 시 사용자 데이터 보존 설정이 들어 있습니다.
+`better-sqlite3`는 Electron ABI로 재빌드됩니다.
+
+## 7. 멀티플레이 확장 설계 (미구현)
+
+현재는 싱글플레이입니다. 확장 시 다음 구조를 권장합니다.
+
+- 권한 서버: Node.js/NestJS + PostgreSQL. 로컬 SQLite를 여러 사용자가 공유하지 않습니다.
+- 인증: 계정/세션 또는 OAuth. 서버가 기업 소유권과 명령 권한을 검사합니다.
+- 명령 처리: 클라이언트는 `{ action, payload, tick }`만 보내고, 서버가 순서를 정해 검증·적용합니다.
+- 시간: 서버 권한 틱(예: 1일 = 60초). 늦게 접속한 플레이어는 서버 스냅샷과 이벤트 로그를 받습니다.
+- 거래/투자/M&A: 서버 트랜잭션으로 현금·지분·소유권을 원자적으로 처리합니다.
+- 순위: 서버가 기업가치, 매출, 점유율을 집계해 리더보드를 제공합니다.
+- 관측성: 명령 감사 로그, 이상 거래 탐지, 백업.
+
+현재 `src/game`은 DOM/Electron에 의존하지 않으므로, 동일 엔진을 서버에서 실행할 수 있습니다.
+
+## 8. SQLite 계층 테스트
+
+`electron/saveDatabase.ts`의 `SaveDatabase`는 Electron을 import하지 않습니다.
+생성자에 데이터 폴더 경로만 넘깁니다: `new SaveDatabase(dataRoot)`.
+Electron 연결은 `electron/main.ts`가 `app.getPath('userData')`를 넘기는 한 곳뿐입니다.
+
+`tests/saveDatabase.test.ts`는 임시 폴더에서 다음을 검사합니다.
+
+- 폴더와 데이터베이스 생성
+- 저장 후 읽기와 목록 메타데이터
+- 덮어쓸 때 이전 세이브 백업
+- 슬롯당 백업 10개 유지
+- 본문이 깨졌을 때 최근 백업으로 복구
+- 슬롯 삭제
+- 앱을 다시 열어도 데이터 유지
+
+실행: `npm test` (전체 테스트에 포함).
+
+## 9. Windows CI
+
+`.github/workflows/windows.yml`은 `windows-latest`에서 다음을 실행합니다.
+
+1. `npm ci`
+2. `npm run typecheck`
+3. `npm test` (SQLite 검사 포함)
+4. `npm run dist:win` (portable + NSIS 설치 프로그램)
+5. `release/*.exe`가 2개 이상인지 확인
+6. 실행 파일을 `corporate-empire-windows-<실행 번호>` 이름으로 업로드
+
+실행 파일이 없으면 CI가 실패합니다. `Actions` 탭의 실행 결과와 `Artifacts`에서 파일을 확인할 수 있습니다.
+
+## 10. 알려진 제한
+
+- 멀티플레이 서버는 포함하지 않았습니다.
+- Windows 실행 파일과 설치 프로그램은 CI가 빌드합니다. 이 Linux 작업 환경에서는 실행 파일을 직접 실행해 보지 못했습니다.
+- 3D 도시는 WebGL이 필요합니다. WebGL을 사용할 수 없으면 시설 관리는 목록 UI로 계속 동작합니다.

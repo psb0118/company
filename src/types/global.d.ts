@@ -1,0 +1,35 @@
+export interface ElectronSaveSummary {
+  slot: string;
+  label: string;
+  version: number;
+  savedAt: string;
+  day: number;
+  companyName: string;
+  netWorth: number;
+  sizeBytes: number;
+}
+
+export interface CorporateEmpireApi {
+  platform: string;
+  appVersion: string;
+  saves: {
+    list: () => Promise<ElectronSaveSummary[]>;
+    read: (slot: string) => Promise<{ ok: boolean; data?: unknown; error?: string }>;
+    write: (doc: unknown) => Promise<{ ok: boolean; error?: string }>;
+    remove: (slot: string) => Promise<{ ok: boolean; error?: string }>;
+    exportFile: (
+      doc: unknown,
+    ) => Promise<{ ok: boolean; canceled?: boolean; filePath?: string; error?: string }>;
+    importFile: () => Promise<{ ok: boolean; canceled?: boolean; data?: unknown; error?: string }>;
+  };
+  onRequestSave: (callback: () => void) => () => void;
+  notifySaveComplete: () => void;
+}
+
+declare global {
+  interface Window {
+    corporateEmpire?: CorporateEmpireApi;
+  }
+}
+
+export {};

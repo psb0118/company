@@ -1,0 +1,36 @@
+appId: com.corporateempire.game
+productName: CORPORATE EMPIRE
+copyright: Copyright © 2026 Corporate Empire Studio
+directories:
+  output: release
+  buildResources: build
+files:
+  - dist/**/*
+  - dist-electron/**/*
+  - package.json
+asar: true
+asarUnpack:
+  - node_modules/better-sqlite3/**/*
+npmRebuild: true
+win:
+  target:
+    - target: portable
+      arch: [x64]
+    - target: nsis
+      arch: [x64]
+  artifactName: CorporateEmpire-${version}-${arch}-${env.BUILD_KIND}.${ext}
+portable:
+  artifactName: CorporateEmpire-Portable-${version}.exe
+  requestExecutionLevel: user
+nsis:
+  artifactName: CorporateEmpire-Setup-${version}.exe
+  oneClick: false
+  perMachine: false
+  allowElevation: true
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: true
+  createStartMenuShortcut: true
+  shortcutName: CORPORATE EMPIRE
+  deleteAppDataOnUninstall: false
+  uninstallDisplayName: CORPORATE EMPIRE
+  include: build/installer.nsh
