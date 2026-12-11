@@ -130,8 +130,12 @@ Electron 연결은 `electron/main.ts`가 `app.getPath('userData')`를 넘기는 
 
 실행 파일이 없으면 CI가 실패합니다. `Actions` 탭의 실행 결과와 `Artifacts`에서 파일을 확인할 수 있습니다.
 
+검증 결과: 2026-12-11 실행 #4 성공. Portable EXE와 Setup EXE를 만들고 확인했으며,
+`corporate-empire-windows-4` (151.8 MB) 아티팩트를 업로드했습니다.
+실행 기록: https://github.com/psb0118/company/actions/runs/48712826957
+
 ## 10. 알려진 제한
 
 - 멀티플레이 서버는 포함하지 않았습니다.
-- Windows 실행 파일과 설치 프로그램은 CI가 빌드합니다. 이 Linux 작업 환경에서는 실행 파일을 직접 실행해 보지 못했습니다.
+- Windows 실행 파일과 설치 프로그램은 CI가 Windows에서 빌드·검증합니다. 이 Linux 작업 환경에서는 실행 파일을 직접 실행해 보지 못했습니다.
 - 3D 도시는 WebGL이 필요합니다. WebGL을 사용할 수 없으면 시설 관리는 목록 UI로 계속 동작합니다.
