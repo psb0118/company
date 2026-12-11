@@ -126,7 +126,9 @@ Electron 연결은 `electron/main.ts`가 `app.getPath('userData')`를 넘기는 
 3. `npm test` (SQLite 검사 포함)
 4. `npm run dist:win` (portable + NSIS 설치 프로그램)
 5. `release/*.exe`가 2개 이상인지 확인
-6. 실행 파일을 `corporate-empire-windows-<실행 번호>` 이름으로 업로드
+6. 패키지된 `win-unpacked\CORPORATE EMPIRE.exe`를 `--smoke-test`로 실행
+7. SQLite 파일과 백업 파일이 만들어졌는지 확인
+8. 실행 파일을 `corporate-empire-windows-<실행 번호>` 이름으로 업로드
 
 실행 파일이 없으면 CI가 실패합니다. `Actions` 탭의 실행 결과와 `Artifacts`에서 파일을 확인할 수 있습니다.
 
@@ -134,8 +136,29 @@ Electron 연결은 `electron/main.ts`가 `app.getPath('userData')`를 넘기는 
 `corporate-empire-windows-4` (151.8 MB) 아티팩트를 업로드했습니다.
 실행 기록: https://github.com/psb0118/company/actions/runs/48712826957
 
-## 10. 알려진 제한
+## 10. 패키지 스모크 테스트
+
+`electron/main.ts`는 `--smoke-test` 인자를 받습니다.
+이 모드에서는 창을 만들지 않고 실제 패키지의 SQLite 코드를 실행합니다.
+
+1. `CORPORATE_EMPIRE_SMOKE_DIR` 폴더를 사용자 데이터 폴더로 설정합니다.
+2. 세이브를 두 번 저장해 백업을 만듭니다.
+3. 세이브를 다시 읽고, 백업 파일과 SQLite 파일 크기를 확인합니다.
+4. 결과를 `smoke-result.json`에 쓰고 성공은 0, 실패는 1로 종료합니다.
+
+로컬 Windows 확인:
+
+```powershell
+$env:CORPORATE_EMPIRE_SMOKE_DIR = "$env:TEMP\corporate-empire-smoke"
+& "release\win-unpacked\CORPORATE EMPIRE.exe" --smoke-test
+Get-Content "$env:TEMP\corporate-empire-smoke\smoke-result.json"
+```
+
+CI는 이 검사가 실패하면 실행 파일을 업로드하지 않습니다.
+스모크 테스트는 패키지 실행과 SQLite 저장을 확인합니다. 전체 화면 UI 동작은 확인하지 않습니다.
+
+## 11. 알려진 제한
 
 - 멀티플레이 서버는 포함하지 않았습니다.
-- Windows 실행 파일과 설치 프로그램은 CI가 Windows에서 빌드·검증합니다. 이 Linux 작업 환경에서는 실행 파일을 직접 실행해 보지 못했습니다.
+- Windows 실행 파일과 설치 프로그램은 CI가 Windows에서 빌드·검증합니다. 스모크 테스트는 패키지 실행과 SQLite 저장을 확인하지만, 전체 UI를 실행해 보지는 않습니다.
 - 3D 도시는 WebGL이 필요합니다. WebGL을 사용할 수 없으면 시설 관리는 목록 UI로 계속 동작합니다.

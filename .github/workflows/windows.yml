@@ -62,6 +62,39 @@ jobs:
           }
           $exe | Select-Object Name, @{ Name = 'MB'; Expression = { [math]::Round($_.Length / 1MB, 1) } } | Format-Table
 
+      - name: Smoke test packaged app
+        shell: pwsh
+        run: |
+          $smoke = Join-Path $env:RUNNER_TEMP 'corporate-empire-smoke'
+          if (Test-Path $smoke) { Remove-Item $smoke -Recurse -Force }
+          New-Item -ItemType Directory -Path $smoke | Out-Null
+          $env:CORPORATE_EMPIRE_SMOKE_DIR = $smoke
+          $exe = Join-Path $env:GITHUB_WORKSPACE 'release\win-unpacked\CORPORATE EMPIRE.exe'
+          if (-not (Test-Path $exe)) { throw "Packaged EXE not found: $exe" }
+          $stdout = Join-Path $env:GITHUB_WORKSPACE 'smoke-stdout.log'
+          $stderr = Join-Path $env:GITHUB_WORKSPACE 'smoke-stderr.log'
+          $p = Start-Process -FilePath $exe -ArgumentList '--smoke-test' -RedirectStandardOutput $stdout -RedirectStandardError $stderr -PassThru
+          if (-not $p.WaitForExit(60000)) {
+            Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue
+            throw 'Smoke test timed out.'
+          }
+          $resultPath = Join-Path $smoke 'smoke-result.json'
+          if (Test-Path $resultPath) { Get-Content $resultPath -Raw }
+          if ($p.ExitCode -ne 0 -or -not (Test-Path $resultPath)) {
+            Get-Content $stdout -ErrorAction SilentlyContinue
+            Get-Content $stderr -ErrorAction SilentlyContinue
+            throw "Smoke test failed. Exit code: $($p.ExitCode)."
+          }
+          $result = Get-Content $resultPath -Raw | ConvertFrom-Json
+          if (-not $result.ok) { throw "Smoke test failed: $($result.error)" }
+          $db = Join-Path $smoke 'db\corporate-empire.sqlite'
+          if (-not (Test-Path $db)) { throw "SQLite file was not created: $db" }
+          if ((Get-Item $db).Length -le 0) { throw 'SQLite file is empty.' }
+          $backups = @(Get-ChildItem (Join-Path $smoke 'backups') -Filter 'autosave-*.json' -File)
+          if ($backups.Count -lt 1) { throw 'No backup file was created.' }
+          Get-Item $db | Select-Object FullName, Length
+          'Packaged app started. SQLite save and backup were created.'
+
       - name: Upload installers
         uses: actions/upload-artifact@v4
         with:
@@ -75,6 +108,9 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: build-log-${{ github.run_number }}
-          path: build.log
+          path: |
+            build.log
+            smoke-stdout.log
+            smoke-stderr.log
           if-no-files-found: ignore
           retention-days: 14

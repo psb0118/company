@@ -1,7 +1,10 @@
 import { app, BrowserWindow, ipcMain, shell } from 'electron';
+import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { SaveDatabase } from './saveDatabase';
+import { validateSaveDoc } from './saveDoc';
 import { registerIpcHandlers } from './ipc';
 
 let mainWindow: BrowserWindow | null = null;
@@ -11,6 +14,61 @@ let awaitingSave = false;
 let saveAck: (() => void) | null = null;
 
 const isDev = !!process.env.VITE_DEV_SERVER_URL;
+const smokeMode = process.argv.includes('--smoke-test') || process.env.CORPORATE_EMPIRE_SMOKE === '1';
+const smokeDir = process.env.CORPORATE_EMPIRE_SMOKE_DIR ?? path.join(os.tmpdir(), 'corporate-empire-smoke');
+
+if (smokeMode) {
+  fs.mkdirSync(smokeDir, { recursive: true });
+  app.setPath('userData', smokeDir);
+  app.disableHardwareAcceleration();
+  app.commandLine.appendSwitch('disable-gpu');
+}
+
+function writeSmokeResult(result: Record<string, unknown>): void {
+  fs.writeFileSync(path.join(app.getPath('userData'), 'smoke-result.json'), JSON.stringify(result, null, 2), 'utf8');
+}
+
+/** Run the packaged binary against its real SQLite code and data folder. */
+function runSmokeTest(db: SaveDatabase): void {
+  try {
+    const makeDoc = (day: number) =>
+      validateSaveDoc({
+        slot: 'autosave',
+        label: 'Smoke test',
+        version: 1,
+        savedAt: new Date().toISOString(),
+        meta: { companyName: 'Smoke Corp', day, cash: 1000, netWorth: 1000 },
+        world: { smoke: true, day },
+      });
+
+    db.write(makeDoc(1));
+    db.write(makeDoc(2));
+    const loaded = db.read('autosave');
+    if (!loaded || loaded.meta.day !== 2) throw new Error('The saved document did not load back.');
+    const backups = fs.readdirSync(db.backupDir).filter((name) => name.startsWith('autosave-'));
+    if (backups.length === 0) throw new Error('No backup file was created.');
+    const bytes = fs.statSync(db.filePath).size;
+    if (bytes <= 0) throw new Error('The SQLite file is empty.');
+
+    db.close();
+    writeSmokeResult({
+      ok: true,
+      dbFile: db.filePath,
+      bytes,
+      backups: backups.length,
+      userData: app.getPath('userData'),
+    });
+    app.exit(0);
+  } catch (error) {
+    db.close();
+    try {
+      writeSmokeResult({ ok: false, error: error instanceof Error ? error.message : String(error) });
+    } catch {
+      // The process exit code still reports the failure.
+    }
+    app.exit(1);
+  }
+}
 
 function finishQuit(): void {
   quitting = true;
@@ -81,7 +139,7 @@ function createWindow(): void {
   });
 }
 
-const gotLock = app.requestSingleInstanceLock();
+const gotLock = smokeMode ? true : app.requestSingleInstanceLock();
 if (!gotLock) {
   app.quit();
 } else {
@@ -92,20 +150,39 @@ if (!gotLock) {
     }
   });
 
-  app.whenReady().then(() => {
-    const saveDb = new SaveDatabase(app.getPath('userData'));
-    database = saveDb;
-    registerIpcHandlers(saveDb, () => mainWindow);
-    ipcMain.on('app:save-complete', () => {
-      if (saveAck) saveAck();
-      saveAck = null;
-    });
-    createWindow();
+  app
+    .whenReady()
+    .then(() => {
+      const saveDb = new SaveDatabase(app.getPath('userData'));
+      database = saveDb;
+      if (smokeMode) {
+        runSmokeTest(saveDb);
+        return;
+      }
+      registerIpcHandlers(saveDb, () => mainWindow);
+      ipcMain.on('app:save-complete', () => {
+        if (saveAck) saveAck();
+        saveAck = null;
+      });
+      createWindow();
 
-    app.on('activate', () => {
-      if (BrowserWindow.getAllWindows().length === 0) createWindow();
+      app.on('activate', () => {
+        if (BrowserWindow.getAllWindows().length === 0) createWindow();
+      });
+    })
+    .catch((error) => {
+      if (smokeMode) {
+        try {
+          writeSmokeResult({ ok: false, error: error instanceof Error ? error.message : String(error) });
+        } catch {
+          // The process exit code still reports the failure.
+        }
+        app.exit(1);
+        return;
+      }
+      console.error(error);
+      app.quit();
     });
-  });
 }
 
 app.on('window-all-closed', () => {
