@@ -132,9 +132,10 @@ Electron 연결은 `electron/main.ts`가 `app.getPath('userData')`를 넘기는 
 
 실행 파일이 없으면 CI가 실패합니다. `Actions` 탭의 실행 결과와 `Artifacts`에서 파일을 확인할 수 있습니다.
 
-검증 결과: 2026-12-11 실행 #4 성공. Portable EXE와 Setup EXE를 만들고 확인했으며,
-`corporate-empire-windows-4` (151.8 MB) 아티팩트를 업로드했습니다.
-실행 기록: https://github.com/psb0118/company/actions/runs/48712826957
+검증 결과: 2026-12-11 실행 #6 성공. Portable EXE와 Setup EXE를 만들고 확인했으며,
+패키지된 앱을 `--smoke-test`로 실행해 SQLite 세이브와 백업 파일 생성을 확인했습니다.
+`corporate-empire-windows-6` (151.8 MB) 아티팩트를 업로드했습니다.
+실행 기록: https://github.com/psb0118/company/actions/runs/48714417549
 
 ## 10. 패키지 스모크 테스트
 
