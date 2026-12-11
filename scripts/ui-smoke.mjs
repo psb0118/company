@@ -62,8 +62,8 @@ try {
     .first();
   await manualCard.getByRole('button', { name: '불러오기' }).click();
   await page.getByText('세이브를 불러왔습니다.').waitFor({ timeout: 20000 });
-  await page.getByText(companyName).first().waitFor({ timeout: 20000 });
   await page.getByText('경영 대시보드').first().waitFor({ timeout: 20000 });
+  await page.getByText(`${companyName}, 창업`).first().waitFor({ timeout: 20000 });
 
   const result = {
     ok: true,
