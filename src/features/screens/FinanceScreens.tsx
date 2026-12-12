@@ -90,6 +90,11 @@ export function FinanceScreen() {
   const [tab, setTab] = useState<'income' | 'balance' | 'cash' | 'funding'>('income');
   const [loanOpen, setLoanOpen] = useState(false);
   const [loanAmount, setLoanAmount] = useState(50_000_000_000);
+  const openLoanModal = () => {
+    const affordable = Math.max(100_000_000, Math.floor(limit / 100_000_000) * 100_000_000);
+    setLoanAmount(Math.min(50_000_000_000, affordable));
+    setLoanOpen(true);
+  };
   const [repayTarget, setRepayTarget] = useState<string | null>(null);
   const [repayAmount, setRepayAmount] = useState(0);
   const last = company.monthly[company.monthly.length - 1];
@@ -182,7 +187,7 @@ export function FinanceScreen() {
               <Line label="순이익" value={profit.net} strong border />
             </div>
             <div className="mt-3 flex flex-wrap gap-2">
-              <Button size="sm" variant="secondary" onClick={() => setLoanOpen(true)}>대출 받기</Button>
+              <Button size="sm" variant="secondary" onClick={openLoanModal}>대출 받기</Button>
               <Button size="sm" variant="secondary" onClick={() => act((state) => dividendAction(state, company.dividendPayoutRate))}>배당</Button>
               <Button size="sm" variant="secondary" onClick={() => act((state) => issueSharesAction(state, 0.1))}>신주 10% 발행</Button>
             </div>
@@ -318,7 +323,7 @@ export function FinanceScreen() {
                     <div className="text-xs font-medium text-slate-200">은행 대출</div>
                     <div className="text-[10px] text-slate-500">신용 {company.creditRating} · 연 {(rate * 100).toFixed(2)}% · 한도 {moneyShort(limit)}원</div>
                   </div>
-                  <Button size="sm" onClick={() => setLoanOpen(true)}>대출 신청</Button>
+                  <Button size="sm" onClick={openLoanModal}>대출 신청</Button>
                 </div>
               </div>
               <div className="rounded-lg border border-white/5 bg-white/[0.02] p-3">
@@ -390,6 +395,7 @@ export function FinanceScreen() {
           <>
             <Button variant="ghost" onClick={() => setLoanOpen(false)}>취소</Button>
             <Button
+              disabled={loanAmount < 100_000_000 || loanAmount > limit}
               onClick={() => {
                 act((worldState) => loanAction(worldState, loanAmount));
                 setLoanOpen(false);
@@ -404,14 +410,23 @@ export function FinanceScreen() {
           <TextInput type="number" step={100_000_000} value={loanAmount} onChange={(event) => setLoanAmount(Number(event.target.value))} />
         </Field>
         <div className="mt-2 flex flex-wrap gap-1.5">
-          {[10_000_000_000, 30_000_000_000, 50_000_000_000, 100_000_000_000].map((amount) => (
-            <Button key={amount} size="sm" variant="secondary" onClick={() => setLoanAmount(amount)}>
-              {moneyShort(amount)}원
-            </Button>
-          ))}
+          {[1_000_000_000, 3_000_000_000, 5_000_000_000, 10_000_000_000, 30_000_000_000, 50_000_000_000]
+            .filter((amount) => amount <= limit)
+            .map((amount) => (
+              <Button key={amount} size="sm" variant="secondary" onClick={() => setLoanAmount(amount)}>
+                {moneyShort(amount)}원
+              </Button>
+            ))}
+          <Button size="sm" variant="secondary" onClick={() => setLoanAmount(Math.max(100_000_000, Math.floor(limit / 100_000_000) * 100_000_000))}>
+            최대 {moneyShort(limit)}원
+          </Button>
         </div>
         <div className="mt-3 rounded-md border border-white/5 bg-white/[0.02] p-2 text-[11px] text-slate-500">
-          연 이자 예상 {moneyShort(loanAmount * rate)}원 · 월 {moneyShort((loanAmount * rate) / 12)}원
+          {loanAmount > limit ? (
+            <span className="text-rose-300">대출 한도를 초과했습니다. 최대 {moneyShort(limit)}원까지 가능합니다.</span>
+          ) : (
+            <>연 이자 예상 {moneyShort(loanAmount * rate)}원 · 월 {moneyShort((loanAmount * rate) / 12)}원</>
+          )}
         </div>
       </Modal>
 
