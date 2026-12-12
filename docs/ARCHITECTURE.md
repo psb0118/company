@@ -97,6 +97,7 @@ npm run build:pages
 - 저장소 루트의 `index.html`은 GitHub Pages 진입점입니다. `npm run build:pages`가 `site/`에 번들을 만들고 루트 `index.html`을 다시 씁니다.
 - Pages는 `main` 브랜치 루트에서 `index.html`과 `site/`를 그대로 제공합니다. `.nojekyll`이 Jekyll 처리를 끕니다.
 - 번들을 바꾼 뒤에는 `npm run build:pages`로 `site/`와 `index.html`을 함께 갱신해야 합니다.
+- CI(`.github/workflows/pages.yml`)가 `npm run build:pages`를 다시 실행하고, 커밋된 `index.html`·`site/`와 다르면 실패합니다. 오래된 번들이 배포되지 않습니다.
 
 ## 8. 멀티플레이 확장 설계 (미구현)
 

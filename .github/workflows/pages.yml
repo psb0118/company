@@ -1,0 +1,46 @@
+name: Pages bundle check
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pages-check-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    name: Verify committed Pages bundle
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+
+      - name: Use Node.js 22
+        uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci --no-audit --no-fund
+
+      - name: Build the Pages bundle
+        run: npm run build:pages
+
+      - name: Fail when the committed bundle is stale
+        run: |
+          if [ -n "$(git status --porcelain -- index.html site)" ]; then
+            echo "The committed GitHub Pages bundle does not match the build."
+            git status --short -- index.html site
+            echo "::error title=Stale GitHub Pages bundle::Run 'npm run build:pages' and commit index.html and site/."
+            exit 1
+          fi
+          echo "The committed Pages bundle matches the build."
