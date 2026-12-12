@@ -8,7 +8,7 @@
   "private": true,
   "scripts": {
     "dev": "vite",
-    "dev:electron": "concurrently -k \"vite\" \"wait-on tcp:3000 && cross-env VITE_DEV_SERVER_URL=http://localhost:3000 electron .\"",
+    "dev:electron": "concurrently -k \"vite\" \"wait-on tcp:3000 && cross-env VITE_DEV_SERVER_URL=http://localhost:3000/app.html electron .\"",
     "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.electron.json --noEmit",
     "build:renderer": "vite build",
     "build:electron": "tsc -p tsconfig.electron.json",
@@ -18,6 +18,7 @@
     "dist:win": "npm run build && electron-builder --win --publish never --config electron-builder.yml",
     "dist:portable": "npm run build && electron-builder --win portable --publish never --config electron-builder.yml",
     "dist:installer": "npm run build && electron-builder --win nsis --publish never --config electron-builder.yml",
+    "build:pages": "node scripts/build-pages.mjs",
     "preview": "vite preview --host 0.0.0.0 --port 4173"
   },
   "dependencies": {

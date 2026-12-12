@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import type { FacilityType, IndustryId, Speed } from '../../types/game';
+import type { FacilityType, IndustryId } from '../../types/game';
 import { useCurrentCompany, useGameStore, useWorld } from '../../store/gameStore';
 import { FACILITIES, INDUSTRIES } from '../../game/data/industries';
 import { INDUSTRY_IDS, SAVE_VERSION, SPEEDS } from '../../game/constants';
@@ -227,7 +227,7 @@ export function SettingsScreen() {
   const adoptWorld = useGameStore((state) => state.adoptWorld);
   const [autoSave, setAutoSave] = useState(world.settings.autoSaveEnabled);
   const [everyDays, setEveryDays] = useState(world.settings.autoSaveEveryDays);
-  const [speed, setSpeed] = useState<Speed>(world.clock.speed);
+  const setSpeed = useGameStore((state) => state.setSpeed);
   const fileInput = useRef<HTMLInputElement | null>(null);
   const [confirmImport, setConfirmImport] = useState(false);
 
@@ -375,15 +375,12 @@ export function SettingsScreen() {
                 <Button
                   key={item.value}
                   size="sm"
-                  variant={speed === item.value ? 'primary' : 'secondary'}
-                  onClick={() => setSpeed(item.value as Speed)}
+                  variant={world.clock.speed === item.value ? 'primary' : 'secondary'}
+                  onClick={() => setSpeed(item.value)}
                 >
                   {item.label}
                 </Button>
               ))}
-              <Button size="sm" variant="secondary" onClick={() => useGameStore.getState().setSpeed(speed)}>
-                적용
-              </Button>
             </div>
             <div className="mt-3 border-t border-white/5 pt-3">
               <InfoNote tone="warning">

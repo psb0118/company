@@ -108,7 +108,10 @@ export const useGameStore = create<GameStore>((set, get) => ({
   saveSlot: async (slot, silent = false) => {
     const engine = get().engine;
     if (!engine) return false;
-    if (get().saving) return false;
+    if (get().saving) {
+      if (!silent) get().showToast('저장 중입니다. 잠시 후 다시 시도하세요.', 'info');
+      return false;
+    }
     set({ saving: true });
     const result = await saveWorld(slot, engine.world);
     const slots = await listSaves();

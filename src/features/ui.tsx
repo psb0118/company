@@ -28,7 +28,7 @@ export function Panel({
   bodyClassName?: string;
 }) {
   return (
-    <section className={`rounded-xl border border-white/5 bg-ink-900/80 shadow-panel ${className}`}>
+    <section className={`min-w-0 rounded-xl border border-white/5 bg-ink-900/80 shadow-panel ${className}`}>
       {(title || actions) && (
         <header className="flex flex-wrap items-start justify-between gap-3 border-b border-white/5 px-4 py-3">
           <div>

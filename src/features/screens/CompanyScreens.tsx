@@ -40,7 +40,7 @@ export function CompanyScreen() {
         <Stat label="기업가치" value={`${moneyShort(valuation)}원`} hint={`자본총계 ${moneyShort(equityValue(company, world))}원`} tone="positive" />
         <Stat label="주가" value={`${Math.round(sharePriceOf(company, world)).toLocaleString()}원`} hint={`${(company.sharesOutstanding / 1e6).toFixed(0)}백만 주 발행`} />
         <Stat label="신용등급" value={company.creditRating} hint={`대출 한도 ${moneyShort(borrowingLimit(company, world))}원`} tone="accent" />
-        <Stat label="직원 / 시설" value={`${company.employees.length}명 / ${company.facilities.length}개`} hint={`본사 ${company.hqCity} · ${formatDate(0)} 창업`} />
+        <Stat label="직원 / 시설" value={`${company.employees.length}명 / ${company.facilities.length}개`} hint={`본사 ${company.hqCity} · ${formatDate(company.foundedDay)} 창업`} />
       </div>
 
       <div className="grid gap-4 xl:grid-cols-[1.25fr_1fr]">

@@ -659,7 +659,7 @@ export function MarketingScreen() {
           <div className="mt-4">
             <div className="mb-2 text-xs font-medium text-slate-300">즉시 캠페인</div>
             <div className="flex flex-wrap gap-1.5">
-              {[5_000_000_000, 10_000_000_000, 30_000_000_000, 50_000_000_000].map((amount) => (
+              {[5_000_000_000, 10_000_000_000, 20_000_000_000, 30_000_000_000].map((amount) => (
                 <Button key={amount} size="sm" variant={campaign === amount ? 'secondary' : 'ghost'} onClick={() => setCampaign(amount)}>
                   {moneyShort(amount)}원
                 </Button>

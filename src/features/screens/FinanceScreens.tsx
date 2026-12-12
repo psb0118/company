@@ -6,13 +6,13 @@ import { INDUSTRY_IDS } from '../../game/constants';
 import {
   acceptInvestment,
   acquireAction,
+  acquisitionEstimate,
   dividendAction,
   ipoAction,
   issueSharesAction,
   loanAction,
   repayLoanAction,
 } from '../../game/actions';
-import { acquisitionEstimate } from '../../game/actions';
 import {
   borrowingLimit,
   equityValue,
@@ -889,7 +889,9 @@ export function EconomyScreen() {
               <p className="mt-0.5 text-[10px] leading-relaxed text-slate-500">{news.body}</p>
             </div>
           ))}
-          {world.news.length === 0 && <Empty title="경제 뉴스가 없습니다" />}
+          {world.news.filter((news) => news.category === 'economy' || news.category === 'event').length === 0 && (
+            <Empty title="경제 뉴스가 없습니다" />
+          )}
         </div>
       </Panel>
     </div>

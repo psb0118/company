@@ -85,7 +85,20 @@ npm run dist:installer    # NSIS 설치 프로그램
 설치 경로 선택, 제거 시 사용자 데이터 보존 설정이 들어 있습니다.
 `better-sqlite3`는 Electron ABI로 재빌드됩니다.
 
-## 7. 멀티플레이 확장 설계 (미구현)
+## 7. 브라우저 데모 (GitHub Pages)
+
+Electron 없이 브라우저에서 게임을 실행할 수 있습니다. 이 모드의 저장은 localStorage에 보관됩니다.
+
+```
+npm run build:pages
+```
+
+- `app.html`은 Vite 개발 서버와 Electron 빌드의 진입점입니다. (`npm run dev` 후 `/app.html` 접속, Electron은 `dist/app.html` 로드)
+- 저장소 루트의 `index.html`은 GitHub Pages 진입점입니다. `npm run build:pages`가 `site/`에 번들을 만들고 루트 `index.html`을 다시 씁니다.
+- Pages는 `main` 브랜치 루트에서 `index.html`과 `site/`를 그대로 제공합니다. `.nojekyll`이 Jekyll 처리를 끕니다.
+- 번들을 바꾼 뒤에는 `npm run build:pages`로 `site/`와 `index.html`을 함께 갱신해야 합니다.
+
+## 8. 멀티플레이 확장 설계 (미구현)
 
 현재는 싱글플레이입니다. 확장 시 다음 구조를 권장합니다.
 
