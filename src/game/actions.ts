@@ -9,7 +9,7 @@ import type {
   WorldState,
 } from '../types/game';
 import { INDUSTRIES } from './data/industries';
-import { DEPARTMENT_META, STRATEGY_META } from './constants';
+import { DEPARTMENT_META, RANKS, STRATEGY_META } from './constants';
 import { departmentEffect, expectedSalary, makeEmployee, managementCapacity, promoteRank, totalMonthlySalary } from './employees';
 import { addCash, issueSharesFor, ipoCompany, payDividendFor, productUnitCost, repayLoanFor, takeLoanFor, valuationOf } from './finance';
 import { activeProducts, companyRelativeShare } from './market';
@@ -127,7 +127,7 @@ export function promoteEmployee(world: WorldState, employeeId: string): ActionRe
   employee.salaryMonthly = Math.round(employee.salaryMonthly * 1.1);
   employee.satisfaction = clamp(employee.satisfaction + 8, 10, 100);
   employee.executive = next === 'executive';
-  return ok(`${employee.name}을(를) ${next}(으)로 승진시켰습니다.`);
+  return ok(`${employee.name}을(를) ${RANKS.find((item) => item.id === next)?.name ?? next}(으)로 승진시켰습니다.`);
 }
 
 export function setEmployeeSalary(world: WorldState, employeeId: string, salary: number): ActionResult {
