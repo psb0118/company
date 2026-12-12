@@ -9,6 +9,7 @@ import { formatDate, monthLabel, moneyShort } from '../game/rng';
 import { NAVIGATION, SCREEN_TITLES } from './navigation';
 import { SPEEDS } from '../game/constants';
 import { Badge, Button } from './ui';
+import { AccountBadge } from './AccountBadge';
 
 const CYCLE_LABEL: Record<string, string> = {
   expansion: '확장',
@@ -224,6 +225,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
                   </div>
                 </div>
               </div>
+              <AccountBadge />
               <SpeedControls />
               <Button size="sm" variant="secondary" onClick={() => void saveSlot('slot1')} disabled={saving}>
                 {saving ? '저장 중…' : '저장'}

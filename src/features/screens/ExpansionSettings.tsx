@@ -24,6 +24,7 @@ import {
   TextInput,
   Th,
 } from '../ui';
+import { CloudSavesPanel } from './CloudSaves';
 
 const FACILITY_ICONS: Record<FacilityType, string> = {
   hq: '🏛',
@@ -207,7 +208,7 @@ export function ExpansionScreen() {
       </Panel>
 
       <InfoNote tone="muted">
-        멀티플레이 확장: 현재 버전은 싱글플레이입니다. 모든 게임 상태는 서버 권한 모델로 이전할 수 있도록 순수 데이터와 명령(action) 구조로 분리되어 있습니다. 저장 데이터는 로컬 SQLite에만 보관됩니다.
+        멀티플레이 확장: 현재 버전은 싱글플레이입니다. 모든 게임 상태는 서버 권한 모델로 이전할 수 있도록 순수 데이터와 명령(action) 구조로 분리되어 있습니다. 세이브는 로컬(SQLite 또는 브라우저)에 저장되며, Google 로그인을 하면 설정 화면에서 클라우드에도 보관할 수 있습니다.
       </InfoNote>
     </div>
   );
@@ -245,6 +246,8 @@ export function SettingsScreen() {
         <Stat label="저장 형식" value={`v${SAVE_VERSION}`} hint={`현재 ${world.saveVersion} · 하위 호환`} />
         <Stat label="최근 저장" value={world.lastSavedAt ? new Date(world.lastSavedAt).toLocaleTimeString('ko-KR') : '없음'} hint={saving ? '저장 중…' : '자동 저장 및 수동 저장'} />
       </div>
+
+      <CloudSavesPanel />
 
       <div className="grid gap-4 xl:grid-cols-[1.2fr_1fr]">
         <Panel title="저장 슬롯" subtitle="자동 저장과 수동 슬롯 3개. 슬롯을 덮어쓰면 이전 데이터는 백업됩니다.">

@@ -201,3 +201,41 @@ npm run smoke:ui
 - 멀티플레이 서버는 포함하지 않았습니다.
 - Windows 실행 파일과 설치 프로그램은 CI가 Windows에서 빌드·검증합니다. UI 스모크 테스트는 창업, 저장, 새로고침, 불러오기만 확인합니다. 전체 화면의 모든 동작을 자동으로 검사하지는 않습니다.
 - 3D 도시는 WebGL이 필요합니다. WebGL을 사용할 수 없으면 시설 관리는 목록 UI로 계속 동작합니다.
+- 클라우드 세이브는 Firebase 프로젝트 설정과 Google 로그인이 필요합니다. 설정이 없으면 로컬 저장만 사용합니다. 실제 Google 로그인은 Firebase 콘솔에서 승인한 도메인에서만 됩니다.
+
+## 13. Google 로그인과 클라우드 세이브 (Firebase)
+
+게임은 Firebase 설정이 없어도 그대로 동작합니다. 값이 비어 있으면 로그인과 클라우드 메뉴가 안내 문구로 바뀌고, 로컬 저장(SQLite 또는 localStorage)은 계속 사용합니다.
+
+### 설정
+
+1. Firebase 콘솔에서 프로젝트를 만들고 웹 앱을 추가합니다.
+2. Authentication → Sign-in method에서 **Google**을 사용 설정합니다.
+3. Authentication → Settings → 승인된 도메인에 `localhost`, `psb0118.github.io`를 추가합니다.
+4. Firestore Database를 만들고 저장소의 `firestore.rules`를 게시합니다.
+5. `.env.example`을 `.env`로 복사하고 값을 채웁니다. (`.env`는 커밋되지 않습니다.)
+
+```
+VITE_FIREBASE_API_KEY=
+VITE_FIREBASE_AUTH_DOMAIN=
+VITE_FIREBASE_PROJECT_ID=
+VITE_FIREBASE_STORAGE_BUCKET=
+VITE_FIREBASE_MESSAGING_SENDER_ID=
+VITE_FIREBASE_APP_ID=
+```
+
+Firebase 웹 설정 값은 공개되어도 되는 값입니다. 보안은 Firestore 규칙으로 처리합니다.
+
+### 코드
+
+- `src/services/firebase.ts`: env 값으로 앱·Auth·Firestore를 한 번만 초기화합니다. `firebaseConfigured`가 false면 아무것도 초기화하지 않습니다.
+- `src/store/authStore.ts`: `onAuthStateChanged` 구독, `signInWithPopup(GoogleAuthProvider)`, 로그아웃, 오류 코드를 한국어 메시지로 변환합니다.
+- `src/services/cloudSaves.ts`: `users/{uid}/saves/{slot}` 문서에 세이브 JSON 문자열과 요약 정보를 저장합니다. 불러올 때 기존 `validateSaveDocument`로 검증하고, 문서 크기 950KB 한도를 미리 확인합니다.
+- `src/features/AccountBadge.tsx`: 헤더와 창업 화면의 로그인 상태 표시입니다.
+- `src/features/screens/CloudSaves.tsx`: 설정 화면의 클라우드 세이브 패널입니다. 슬롯별 저장·불러오기·삭제를 제공합니다.
+
+### 배포 시 주의
+
+- Firebase 설정은 빌드 시 번들에 들어갑니다. 로컬 `.env`로 `npm run build:pages`를 실행한 뒤 번들을 커밋하세요.
+- CI는 `.env` 없이 다시 빌드하므로, 저장소 Settings → Secrets에 `VITE_FIREBASE_*` 값을 같은 이름으로 넣어야 커밋된 번들과 일치합니다. (`pages.yml`, `windows.yml`이 이 값을 빌드 단계에 넘깁니다.)
+- Electron 앱은 `file://`에서 실행되어 Google 팝업 로그인이 제한됩니다. 로그인과 클라우드 세이브는 브라우저(웹) 버전에서 사용하세요. 앱은 로컬 SQLite 저장을 계속 사용합니다.

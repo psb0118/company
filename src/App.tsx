@@ -1,6 +1,7 @@
 import React, { useEffect } from 'react';
 import type { ScreenId } from './types/game';
 import { useGameStore } from './store/gameStore';
+import { useAuthStore } from './store/authStore';
 import { GameLoop } from './game/GameLoop';
 import { Shell } from './features/Shell';
 import { FoundingScreen } from './features/FoundingScreen';
@@ -112,6 +113,7 @@ export default function App() {
 
   useEffect(() => {
     void useGameStore.getState().boot();
+    useAuthStore.getState().init();
   }, []);
 
   useEffect(() => {

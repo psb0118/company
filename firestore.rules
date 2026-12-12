@@ -1,0 +1,18 @@
+rules_version = '2';
+
+// Google 로그인 사용자만 자기 세이브를 읽고 쓸 수 있습니다.
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /users/{userId}/saves/{slotId} {
+      allow read, delete: if request.auth != null && request.auth.uid == userId;
+      allow create, update: if request.auth != null
+        && request.auth.uid == userId
+        && request.resource.data.owner == userId
+        && request.resource.size < 950 * 1024;
+    }
+
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
