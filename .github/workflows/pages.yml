@@ -34,13 +34,22 @@ jobs:
 
       - name: Build the Pages bundle
         run: npm run build:pages
+        env:
+          # Firebase 웹 설정은 빌드 시 번들에 들어갑니다. 로컬 .env와 같은 값을
+          # 저장소 Secrets에 넣어야 커밋된 번들과 일치합니다.
+          VITE_FIREBASE_API_KEY: ${{ secrets.VITE_FIREBASE_API_KEY }}
+          VITE_FIREBASE_AUTH_DOMAIN: ${{ secrets.VITE_FIREBASE_AUTH_DOMAIN }}
+          VITE_FIREBASE_PROJECT_ID: ${{ secrets.VITE_FIREBASE_PROJECT_ID }}
+          VITE_FIREBASE_STORAGE_BUCKET: ${{ secrets.VITE_FIREBASE_STORAGE_BUCKET }}
+          VITE_FIREBASE_MESSAGING_SENDER_ID: ${{ secrets.VITE_FIREBASE_MESSAGING_SENDER_ID }}
+          VITE_FIREBASE_APP_ID: ${{ secrets.VITE_FIREBASE_APP_ID }}
 
       - name: Fail when the committed bundle is stale
         run: |
           if [ -n "$(git status --porcelain -- index.html site)" ]; then
             echo "The committed GitHub Pages bundle does not match the build."
             git status --short -- index.html site
-            echo "::error title=Stale GitHub Pages bundle::Run 'npm run build:pages' and commit index.html and site/."
+            echo "::error title=Stale GitHub Pages bundle::Run 'npm run build:pages' and commit index.html and site/. If the bundle embeds a Firebase config, add the VITE_FIREBASE_* values to the repository secrets."
             exit 1
           fi
           echo "The committed Pages bundle matches the build."

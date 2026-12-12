@@ -6,6 +6,7 @@ import { COMPANY_COLORS, LOGO_GLYPHS, CITIES_KR } from '../game/data/names';
 import { useGameStore } from '../store/gameStore';
 import { formatDate, moneyShort } from '../game/rng';
 import { Badge, Button, Field, InfoNote, Panel, SelectInput, TextArea, TextInput } from './ui';
+import { AccountBadge } from './AccountBadge';
 
 const CAPITAL_OPTIONS = [
   { value: 5_000_000_000, label: '50억원', hint: '도전 모드' },
@@ -74,9 +75,10 @@ export function FoundingScreen() {
               작은 스타트업에서 세계적인 기업으로. 시장을 읽고, 사람을 움직이고, 기술에 투자하세요. 모든 결정이 실제 재무제표와 도시 풍경에 반영됩니다.
             </p>
           </div>
-          <div className="flex items-center gap-2 text-xs text-slate-500">
+          <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500">
             <Badge tone="accent">싱글플레이</Badge>
             <Badge tone="muted">v1.0</Badge>
+            <AccountBadge />
           </div>
         </header>
 
