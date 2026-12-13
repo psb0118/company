@@ -20,6 +20,8 @@
     "dist:portable": "npm run build && electron-builder --win portable --publish never --config electron-builder.yml",
     "dist:installer": "npm run build && electron-builder --win nsis --publish never --config electron-builder.yml",
     "build:pages": "node scripts/build-pages.mjs",
+    "check:firebase": "node scripts/check-firebase.mjs",
+    "deploy:rules": "npx -y firebase-tools@13.35.1 deploy --only firestore:rules",
     "preview": "vite preview --host 0.0.0.0 --port 4173"
   },
   "dependencies": {

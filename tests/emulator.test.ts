@@ -208,6 +208,9 @@ suite('stake market on the Firebase emulator', () => {
     await as(buyer);
     expect((await createStakeOffer(listing, { uid: buyer.uid, name: '구매자 1' })).ok).toBe(true);
 
+    // The same buyer on a second device must not create a second payment.
+    expect((await createStakeOffer(listing, { uid: buyer.uid, name: '구매자 1' })).ok).toBe(false);
+
     // A republish while a buyer waits must not open a second slot.
     await as(seller);
     expect(await publishListing(seller.world, { uid: seller.uid, name: seller.email }, 25)).toEqual({ ok: true });

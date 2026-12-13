@@ -213,7 +213,8 @@ npm run smoke:ui
 2. Authentication → Sign-in method에서 **Google**을 사용 설정합니다.
 3. Authentication → Settings → 승인된 도메인에 `localhost`, `psb0118.github.io`를 추가합니다.
 4. Firestore Database를 만들고 저장소의 `firestore.rules`를 게시합니다.
-5. `public/firebase-config.js`의 값을 채웁니다. 배포된 사이트에서는 `site/firebase-config.js`를 같은 내용으로 고칩니다.
+5. `public/firebase-config.js`의 값을 채운 뒤 `npm run build:pages`를 실행합니다. 이 명령이 `site/firebase-config.js`까지 맞춥니다.
+6. `npm run check:firebase`로 빠진 값을 확인합니다. 자세한 순서는 `docs/FIREBASE_SETUP.md`에 있습니다.
 
 ```
 window.CORPORATE_EMPIRE_FIREBASE_CONFIG = {
