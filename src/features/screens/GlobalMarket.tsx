@@ -4,6 +4,7 @@ import { useGameStore, useWorld } from '../../store/gameStore';
 import { useCurrentCompany } from '../../store/gameStore';
 import { firebaseConfigured } from '../../services/firebase';
 import { applyStakePurchase, holdingsOf, pendingPurchasesOf, refundStakePurchase, stakePriceOf } from '../../game/holdings';
+import { runStakePurchase } from '../../game/stakePurchase';
 import { INDUSTRIES } from '../../game/data/industries';
 import { valuationOf } from '../../game/finance';
 import { moneyShort } from '../../game/rng';
@@ -129,33 +130,38 @@ export default function GlobalMarketPanel() {
     setBusy(listing.ownerUid);
     try {
       const market = await import('../../services/globalMarket');
-      // 1. Pay in my own save and write it to disk first.
-      act((current) =>
-        applyStakePurchase(current, {
-          ownerUid: listing.ownerUid,
-          ownerName: listing.ownerName,
-          companyName: listing.companyName,
-          industry: listing.industry,
-          logoGlyph: listing.logoGlyph,
-          color: listing.color,
-          stakePercent: listing.stakePercent,
-          price: listing.askingPrice,
-          monthlyDividend: dividendPreview(listing, listing.stakePercent),
-        }),
-      );
-      const saved = await useGameStore.getState().flushSave();
-      if (!saved) {
-        // The save failed, so the seller must never get an offer.
-        act((current) => refundStakePurchase(current, listing.ownerUid));
-        await useGameStore.getState().flushSave();
+      // The order (save first, offer second) lives in runStakePurchase and is
+      // covered by tests/stakePurchase.test.ts.
+      const outcome = await runStakePurchase(world, {
+        apply: (current) =>
+          applyStakePurchase(current, {
+            ownerUid: listing.ownerUid,
+            ownerName: listing.ownerName,
+            companyName: listing.companyName,
+            industry: listing.industry,
+            logoGlyph: listing.logoGlyph,
+            color: listing.color,
+            stakePercent: listing.stakePercent,
+            price: listing.askingPrice,
+            monthlyDividend: dividendPreview(listing, listing.stakePercent),
+          }),
+        save: () => useGameStore.getState().flushSave(),
+        createOffer: () => market.createStakeOffer(listing, { uid: user.uid, name: user.name }),
+        refund: (current) => refundStakePurchase(current, listing.ownerUid),
+      });
+      useGameStore.setState((state) => ({ tick: state.tick + 1 }));
+
+      if (outcome.status === 'rejected') {
+        showToast(outcome.message, 'error');
+        return;
+      }
+      if (outcome.status === 'not-saved') {
         showToast('내 세이브를 저장하지 못해 인수를 시작하지 않았습니다. 판매자에게 대금이 가지 않습니다.', 'error');
         return;
       }
-      // 2. Only a saved payment can become an offer for the seller.
-      const result = await market.createStakeOffer(listing, { uid: user.uid, name: user.name });
-      if (!result.ok) {
+      if (outcome.status === 'offer-failed') {
         showToast(
-          `인수 대금은 저장했지만 판매자에게 제안을 보내지 못했습니다. 다음 접속 때 자동으로 환불됩니다. (${result.error ?? '네트워크 오류'})`,
+          `인수 대금은 저장했지만 판매자에게 제안을 보내지 못했습니다. 다음 접속 때 자동으로 환불됩니다. (${outcome.error ?? '네트워크 오류'})`,
           'error',
         );
         await refresh();
