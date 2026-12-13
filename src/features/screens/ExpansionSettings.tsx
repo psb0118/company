@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { Suspense, lazy, useEffect, useRef, useState } from 'react';
 import type { FacilityType, IndustryId } from '../../types/game';
 import { useCurrentCompany, useGameStore, useWorld } from '../../store/gameStore';
 import { FACILITIES, INDUSTRIES } from '../../game/data/industries';
@@ -24,7 +24,17 @@ import {
   TextInput,
   Th,
 } from '../ui';
-import { CloudSavesPanel } from './CloudSaves';
+// 클라우드 패널은 열 때 불러옵니다. Firebase SDK도 그때 함께 내려받습니다.
+const CloudSavesPanel = lazy(() => import('./CloudSaves'));
+const GlobalMarketPanel = lazy(() => import('./GlobalMarket'));
+
+function PanelFallback({ label }: { label: string }) {
+  return (
+    <div className="rounded-xl border border-white/5 bg-white/[0.02] p-4 text-xs text-slate-500">
+      {label}을(를) 불러오는 중…
+    </div>
+  );
+}
 
 const FACILITY_ICONS: Record<FacilityType, string> = {
   hq: '🏛',
@@ -207,8 +217,12 @@ export function ExpansionScreen() {
         </Table>
       </Panel>
 
+      <Suspense fallback={<PanelFallback label="글로벌 인수 시장" />}>
+        <GlobalMarketPanel />
+      </Suspense>
+
       <InfoNote tone="muted">
-        멀티플레이 확장: 현재 버전은 싱글플레이입니다. 모든 게임 상태는 서버 권한 모델로 이전할 수 있도록 순수 데이터와 명령(action) 구조로 분리되어 있습니다. 세이브는 로컬(SQLite 또는 브라우저)에 저장되며, Google 로그인을 하면 설정 화면에서 클라우드에도 보관할 수 있습니다.
+        각 플레이어는 자기 세이브에서 자기 기업을 경영합니다. 글로벌 인수 시장은 Google 로그인한 플레이어끼리 기업 지분을 사고파는 비동기 거래소입니다. 상대의 세이브를 직접 수정하지는 않습니다. 세이브는 로컬(SQLite 또는 브라우저)에 저장되며, 설정 화면에서 클라우드에도 보관할 수 있습니다.
       </InfoNote>
     </div>
   );
@@ -247,7 +261,9 @@ export function SettingsScreen() {
         <Stat label="최근 저장" value={world.lastSavedAt ? new Date(world.lastSavedAt).toLocaleTimeString('ko-KR') : '없음'} hint={saving ? '저장 중…' : '자동 저장 및 수동 저장'} />
       </div>
 
-      <CloudSavesPanel />
+      <Suspense fallback={<PanelFallback label="클라우드 세이브" />}>
+        <CloudSavesPanel />
+      </Suspense>
 
       <div className="grid gap-4 xl:grid-cols-[1.2fr_1fr]">
         <Panel title="저장 슬롯" subtitle="자동 저장과 수동 슬롯 3개. 슬롯을 덮어쓰면 이전 데이터는 백업됩니다.">

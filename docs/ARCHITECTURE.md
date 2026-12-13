@@ -201,11 +201,11 @@ npm run smoke:ui
 - 멀티플레이 서버는 포함하지 않았습니다.
 - Windows 실행 파일과 설치 프로그램은 CI가 Windows에서 빌드·검증합니다. UI 스모크 테스트는 창업, 저장, 새로고침, 불러오기만 확인합니다. 전체 화면의 모든 동작을 자동으로 검사하지는 않습니다.
 - 3D 도시는 WebGL이 필요합니다. WebGL을 사용할 수 없으면 시설 관리는 목록 UI로 계속 동작합니다.
-- 클라우드 세이브는 Firebase 프로젝트 설정과 Google 로그인이 필요합니다. 설정이 없으면 로컬 저장만 사용합니다. 실제 Google 로그인은 Firebase 콘솔에서 승인한 도메인에서만 됩니다.
+- 플레이어끼리의 기업 지분 거래는 Google 로그인한 두 사람과 Firestore가 필요합니다. 설정이 없으면 로컬 저장과 오프라인 M&A만 사용합니다. 실제 Google 로그인은 Firebase 콘솔에서 승인한 도메인에서만 됩니다.
 
-## 13. Google 로그인과 클라우드 세이브 (Firebase)
+## 13. Google 로그인, 클라우드 세이브, 글로벌 인수 시장 (Firebase)
 
-게임은 Firebase 설정이 없어도 그대로 동작합니다. 값이 비어 있으면 로그인과 클라우드 메뉴가 안내 문구로 바뀌고, 로컬 저장(SQLite 또는 localStorage)은 계속 사용합니다.
+게임은 Firebase 설정이 없어도 그대로 동작합니다. 값이 비어 있으면 로그인과 클라우드 메뉴가 안내 문구로 바뀌고, 로컬 저장(SQLite 또는 localStorage)과 오프라인 경쟁사 M&A는 계속 사용합니다.
 
 ### 설정
 
@@ -213,29 +213,39 @@ npm run smoke:ui
 2. Authentication → Sign-in method에서 **Google**을 사용 설정합니다.
 3. Authentication → Settings → 승인된 도메인에 `localhost`, `psb0118.github.io`를 추가합니다.
 4. Firestore Database를 만들고 저장소의 `firestore.rules`를 게시합니다.
-5. `.env.example`을 `.env`로 복사하고 값을 채웁니다. (`.env`는 커밋되지 않습니다.)
+5. `public/firebase-config.js`의 값을 채웁니다. 배포된 사이트에서는 `site/firebase-config.js`를 같은 내용으로 고칩니다.
 
 ```
-VITE_FIREBASE_API_KEY=
-VITE_FIREBASE_AUTH_DOMAIN=
-VITE_FIREBASE_PROJECT_ID=
-VITE_FIREBASE_STORAGE_BUCKET=
-VITE_FIREBASE_MESSAGING_SENDER_ID=
-VITE_FIREBASE_APP_ID=
+window.CORPORATE_EMPIRE_FIREBASE_CONFIG = {
+  apiKey: '',
+  authDomain: '',
+  projectId: '',
+  storageBucket: '',
+  messagingSenderId: '',
+  appId: '',
+};
 ```
 
-Firebase 웹 설정 값은 공개되어도 되는 값입니다. 보안은 Firestore 규칙으로 처리합니다.
+Firebase 웹 설정 값은 공개되어도 되는 값입니다. 보안은 Firestore 규칙으로 처리합니다. 설정은 빌드 번들이 아니라 사이트의 별도 파일에 있으므로, 값을 바꿔도 번들을 다시 만들 필요가 없고 CI에 Secrets도 필요 없습니다.
 
 ### 코드
 
-- `src/services/firebase.ts`: env 값으로 앱·Auth·Firestore를 한 번만 초기화합니다. `firebaseConfigured`가 false면 아무것도 초기화하지 않습니다.
-- `src/store/authStore.ts`: `onAuthStateChanged` 구독, `signInWithPopup(GoogleAuthProvider)`, 로그아웃, 오류 코드를 한국어 메시지로 변환합니다.
+- `public/firebase-config.js`: `window`에 설정을 넣습니다. `app.html`이 번들보다 먼저 불러옵니다.
+- `src/services/firebase.ts`: `window`의 설정을 읽고, `firebaseConfigured()`로 켜짐/꺼짐을 판단합니다. SDK는 `firebaseServices()`를 처음 호출할 때만 동적으로 불러옵니다.
+- `src/services/firebaseAuth.ts`: `signInWithPopup(GoogleAuthProvider)`, 로그아웃, 세션 확인, 오류 코드를 한국어 메시지로 변환합니다. 로그인 버튼을 누를 때만 내려받습니다.
+- `src/store/authStore.ts`: 마지막 로그인 정보를 `localStorage`에 보관해 헤더에 바로 표시하고, 클라우드 화면을 열 때 `verify()`로 실제 세션을 확인합니다.
 - `src/services/cloudSaves.ts`: `users/{uid}/saves/{slot}` 문서에 세이브 JSON 문자열과 요약 정보를 저장합니다. 불러올 때 기존 `validateSaveDocument`로 검증하고, 문서 크기 950KB 한도를 미리 확인합니다.
-- `src/features/AccountBadge.tsx`: 헤더와 창업 화면의 로그인 상태 표시입니다.
-- `src/features/screens/CloudSaves.tsx`: 설정 화면의 클라우드 세이브 패널입니다. 슬롯별 저장·불러오기·삭제를 제공합니다.
+- `src/features/AccountBadge.tsx`, `src/features/screens/CloudSaves.tsx`: 로그인 상태 표시와 클라우드 세이브 패널입니다. 두 패널은 `React.lazy`로 열 때 불러옵니다.
+
+### 글로벌 인수 시장
+
+- `empires/{uid}`: 내 기업의 공개 요약(기업명, 산업, 기업가치, 직원 수, 제품 이름, 판매 지분, 가격)입니다. 누구나 읽을 수 있고, 본인만 씁니다. 세이브 데이터는 넣지 않습니다.
+- `empires/{uid}/offers/{buyerUid}`: 다른 플레이어의 지분 인수 제안입니다. 구매자가 만들고 판매자가 정산합니다. 규칙이 공개 가격과 남은 지분을 확인합니다.
+- 매수자는 자기 세이브에서 대금을 내고 지분을 받습니다. 배당은 매수 시점 실적을 기준으로 10년(120개월) 동안 매달 지급됩니다.
+- 판매자는 패널에서 정산해야 대금이 자기 세이브에 들어옵니다. 문서를 먼저 `settled`로 바꾸고 돈을 넣으므로 두 번 지급되지 않습니다.
+- 상대방의 세이브를 직접 수정하는 서버는 없습니다. 거래는 비동기이며, 상대가 접속해 정산해야 완결됩니다.
 
 ### 배포 시 주의
 
-- Firebase 설정은 빌드 시 번들에 들어갑니다. 로컬 `.env`로 `npm run build:pages`를 실행한 뒤 번들을 커밋하세요.
-- CI는 `.env` 없이 다시 빌드하므로, 저장소 Settings → Secrets에 `VITE_FIREBASE_*` 값을 같은 이름으로 넣어야 커밋된 번들과 일치합니다. (`pages.yml`, `windows.yml`이 이 값을 빌드 단계에 넘깁니다.)
-- Electron 앱은 `file://`에서 실행되어 Google 팝업 로그인이 제한됩니다. 로그인과 클라우드 세이브는 브라우저(웹) 버전에서 사용하세요. 앱은 로컬 SQLite 저장을 계속 사용합니다.
+- `npm run build:pages`는 `public/firebase-config.js`를 `site/`로 복사하고 `index.html`이 `./site/firebase-config.js`를 불러오게 합니다. CI 번들 검사는 값과 무관하게 통과합니다.
+- Electron 앱은 `file://`에서 실행되어 Google 팝업 로그인이 제한됩니다. 로그인, 클라우드 세이브, 글로벌 시장은 브라우저(웹) 버전에서 사용하세요. 앱은 로컬 SQLite 저장을 계속 사용합니다.

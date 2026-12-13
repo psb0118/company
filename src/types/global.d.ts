@@ -26,9 +26,20 @@ export interface CorporateEmpireApi {
   notifySaveComplete: () => void;
 }
 
+export interface FirebaseRuntimeConfig {
+  apiKey?: string;
+  authDomain?: string;
+  projectId?: string;
+  storageBucket?: string;
+  messagingSenderId?: string;
+  appId?: string;
+}
+
 declare global {
   interface Window {
     corporateEmpire?: CorporateEmpireApi;
+    /** Filled by public/firebase-config.js. Empty values disable cloud features. */
+    CORPORATE_EMPIRE_FIREBASE_CONFIG?: FirebaseRuntimeConfig;
   }
 }
 

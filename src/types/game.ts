@@ -307,6 +307,23 @@ export interface ActiveEffect {
   industry?: IndustryId;
 }
 
+export interface Holding {
+  /** Listing owner uid. One holding per external company. */
+  id: string;
+  ownerUid: string;
+  ownerName: string;
+  companyName: string;
+  industry: IndustryId;
+  logoGlyph: string;
+  color: string;
+  stakePercent: number;
+  invested: number;
+  monthlyDividend: number;
+  paymentsLeft: number;
+  lastPaidMonth: number;
+  acquiredDay: number;
+}
+
 export interface GameSettings {
   autoSaveEnabled: boolean;
   autoSaveEveryDays: number;
@@ -336,6 +353,7 @@ export interface WorldState {
   news: NewsItem[];
   effects: ActiveEffect[];
   settings: GameSettings;
+  holdings?: Holding[];
   stats: {
     totalEmployees: number;
     totalFacilities: number;

@@ -11,6 +11,7 @@ import { decayEffects, maybeRunDailyEvent, maybeRunMonthlyEvent } from './events
 import { updateEconomyDaily, updateEconomyMonthly } from './economy';
 import { runAIDecisions, declareBankruptcy } from './ai';
 import { addNews } from './news';
+import { payHoldingDividends } from './holdings';
 import { clamp, monthLabel } from './rng';
 
 const MAX_DAYS_PER_CALL = 3650;
@@ -152,6 +153,7 @@ export class GameEngine {
 
     const player = this.player;
     if (player && !player.bankrupt) {
+      payHoldingDividends(world);
       const record = player.monthly[player.monthly.length - 1];
       if (record) {
         if (record.netIncome < 0) {
@@ -229,6 +231,7 @@ export class GameEngine {
 export function reconcileWorld(world: WorldState): WorldState {
   world.effects = world.effects ?? [];
   world.news = world.news ?? [];
+  world.holdings = world.holdings ?? [];
   world.settings = world.settings ?? {
     autoSaveEnabled: true,
     autoSaveEveryDays: 10,

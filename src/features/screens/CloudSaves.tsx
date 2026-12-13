@@ -2,8 +2,8 @@ import { useCallback, useEffect, useState } from 'react';
 import { useAuthStore } from '../../store/authStore';
 import { useGameStore } from '../../store/gameStore';
 import { useWorld } from '../../store/gameStore';
-import { FIREBASE_ENV_NAMES, firebaseConfigured, firebaseConfig, firebaseServices } from '../../services/firebase';
-import { deleteCloudSave, downloadCloudSave, listCloudSaves, uploadCloudSave, type CloudSaveSummary } from '../../services/cloudSaves';
+import { FIREBASE_CONFIG_FIELDS, firebaseConfigured, firebaseProjectId } from '../../services/firebase';
+import type { CloudSaveSummary } from '../../services/cloudSaves';
 import { SAVE_SLOTS, type SaveSlotId } from '../../services/persistence';
 import { formatDate, moneyShort } from '../../game/rng';
 import { Badge, Button, ConfirmButton, Empty, InfoNote, KeyValue, Panel } from '../ui';
@@ -16,79 +16,95 @@ export function CloudSavesPanel() {
   const signingIn = useAuthStore((state) => state.signingIn);
   const signIn = useAuthStore((state) => state.signIn);
   const signOut = useAuthStore((state) => state.signOut);
+  const verify = useAuthStore((state) => state.verify);
   const adoptWorld = useGameStore((state) => state.adoptWorld);
   const showToast = useGameStore((state) => state.showToast);
   const [entries, setEntries] = useState<CloudSaveSummary[]>([]);
   const [loading, setLoading] = useState(false);
   const [busySlot, setBusySlot] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const configured = firebaseConfigured();
+  const signedIn = status === 'signed-in' && !!user;
 
   const refresh = useCallback(async () => {
-    const current = firebaseServices()?.auth.currentUser;
-    if (!current) {
+    if (!user) {
       setEntries([]);
       return;
     }
     setLoading(true);
     setError(null);
     try {
-      setEntries(await listCloudSaves(current));
+      const { listCloudSaves } = await import('../../services/cloudSaves');
+      setEntries(await listCloudSaves(user));
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : '클라우드 목록을 읽지 못했습니다.');
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [user]);
 
   useEffect(() => {
-    if (status === 'signed-in') void refresh();
+    if (configured) void verify();
+  }, [configured, verify]);
+
+  useEffect(() => {
+    if (signedIn) void refresh();
     else setEntries([]);
-  }, [status, refresh]);
+  }, [signedIn, refresh]);
 
   const entryMap = new Map(entries.map((entry) => [entry.slot, entry]));
 
   async function saveToCloud(slot: SaveSlotId) {
-    const current = firebaseServices()?.auth.currentUser;
-    if (!current) {
+    if (!user) {
       showToast('Google 로그인이 필요합니다.', 'error');
       return;
     }
     setBusySlot(slot);
-    const result = await uploadCloudSave(current, slot, world);
-    setBusySlot(null);
-    if (!result.ok) {
-      showToast(result.error ?? '클라우드 저장에 실패했습니다.', 'error');
-      return;
+    try {
+      const { uploadCloudSave } = await import('../../services/cloudSaves');
+      const result = await uploadCloudSave(user, slot, world);
+      if (!result.ok) {
+        showToast(result.error ?? '클라우드 저장에 실패했습니다.', 'error');
+        return;
+      }
+      showToast('클라우드에 저장했습니다.', 'success');
+      await refresh();
+    } finally {
+      setBusySlot(null);
     }
-    showToast('클라우드에 저장했습니다.', 'success');
-    void refresh();
   }
 
   async function loadFromCloud(slot: string) {
     setBusySlot(slot);
-    const result = await downloadCloudSave(slot);
-    setBusySlot(null);
-    if (!result.ok) {
-      showToast(result.error, 'error');
-      return;
+    try {
+      const { downloadCloudSave } = await import('../../services/cloudSaves');
+      const result = await downloadCloudSave(slot);
+      if (!result.ok) {
+        showToast(result.error, 'error');
+        return;
+      }
+      adoptWorld(result.world);
+      showToast('클라우드 세이브를 불러왔습니다.', 'success');
+    } finally {
+      setBusySlot(null);
     }
-    adoptWorld(result.world);
-    showToast('클라우드 세이브를 불러왔습니다.', 'success');
   }
 
   async function removeFromCloud(slot: string) {
     setBusySlot(slot);
-    const result = await deleteCloudSave(slot);
-    setBusySlot(null);
-    if (!result.ok) {
-      showToast(result.error ?? '클라우드 세이브를 삭제하지 못했습니다.', 'error');
-      return;
+    try {
+      const { deleteCloudSave } = await import('../../services/cloudSaves');
+      const result = await deleteCloudSave(slot);
+      if (!result.ok) {
+        showToast(result.error ?? '클라우드 세이브를 삭제하지 못했습니다.', 'error');
+        return;
+      }
+      showToast('클라우드 세이브를 삭제했습니다.', 'info');
+      await refresh();
+    } finally {
+      setBusySlot(null);
     }
-    showToast('클라우드 세이브를 삭제했습니다.', 'info');
-    void refresh();
   }
-
-  const signedIn = status === 'signed-in' && !!user;
 
   return (
     <Panel
@@ -96,7 +112,7 @@ export function CloudSavesPanel() {
       subtitle="Google 계정으로 저장하고 다른 PC나 브라우저에서 이어서 플레이합니다."
       actions={
         <>
-          {firebaseConfigured && <Badge tone={signedIn ? 'positive' : 'muted'}>{signedIn ? '연결됨' : '로그인 필요'}</Badge>}
+          {configured && <Badge tone={signedIn ? 'positive' : 'muted'}>{signedIn ? '연결됨' : '로그인 필요'}</Badge>}
           {signedIn && (
             <Button size="sm" variant="ghost" onClick={() => void refresh()} disabled={loading}>
               {loading ? '새로고침 중…' : '새로고침'}
@@ -105,13 +121,13 @@ export function CloudSavesPanel() {
         </>
       }
     >
-      {!firebaseConfigured ? (
+      {!configured ? (
         <div className="space-y-3">
           <InfoNote tone="warning">
             Firebase 설정이 없어 클라우드 기능이 꺼져 있습니다. 로컬 저장과 불러오기는 그대로 동작합니다.
           </InfoNote>
           <div className="rounded-lg border border-white/5 bg-white/[0.02] p-3 text-[11px] leading-relaxed text-slate-400">
-            <div className="mb-1 text-xs font-medium text-slate-200">설정 방법</div>
+            <div className="mb-1 text-xs font-medium text-slate-200">설정 방법 (코드 수정이나 다시 빌드가 필요 없습니다)</div>
             <ol className="list-decimal space-y-1 pl-4">
               <li>
                 Firebase 콘솔에서 프로젝트를 만들고 웹 앱을 추가합니다.{' '}
@@ -121,16 +137,14 @@ export function CloudSavesPanel() {
               </li>
               <li>Authentication에서 Google 공급자를 사용 설정하고, 승인된 도메인에 이 사이트 주소를 추가합니다.</li>
               <li>
-                프로젝트의 <code className="text-slate-300">.env</code> 파일에 아래 값을 채웁니다.
-              </li>
-              <li>
-                <code className="text-slate-300">npm run build:pages</code>로 다시 빌드하고 커밋합니다. 데스크톱 앱은{' '}
-                <code className="text-slate-300">npm run build</code>입니다.
+                저장소의 <code className="text-slate-300">public/firebase-config.js</code>를 열고 값을 채웁니다. 빌드된{' '}
+                <code className="text-slate-300">site/firebase-config.js</code>도 같은 내용으로 고칩니다.
               </li>
               <li>Firestore를 만들고 저장소의 firestore.rules 규칙을 게시합니다.</li>
+              <li>사이트를 새로고침하면 이 패널과 헤더에 Google 로그인 버튼이 나타납니다.</li>
             </ol>
             <div className="mt-2 grid gap-1 sm:grid-cols-2">
-              {FIREBASE_ENV_NAMES.map((name) => (
+              {FIREBASE_CONFIG_FIELDS.map((name) => (
                 <code key={name} className="rounded bg-ink-950/60 px-1.5 py-0.5 text-[10px] text-slate-400">
                   {name}
                 </code>
@@ -138,7 +152,7 @@ export function CloudSavesPanel() {
             </div>
           </div>
         </div>
-      ) : status === 'loading' ? (
+      ) : status === 'loading' && !user ? (
         <Empty title="로그인 상태를 확인하는 중입니다" />
       ) : !signedIn ? (
         <div className="space-y-3">
@@ -209,7 +223,7 @@ export function CloudSavesPanel() {
             })}
           </div>
           {error && <InfoNote tone="negative">{error}</InfoNote>}
-          <KeyValue label="Firebase 프로젝트" value={firebaseConfig.projectId} />
+          <KeyValue label="Firebase 프로젝트" value={firebaseProjectId()} />
           <InfoNote tone="muted">
             클라우드 세이브는 Google 계정마다 따로 보관됩니다. 로컬 세이브와 별개이며, 불러오면 현재 진행 상황을 덮어씁니다.
           </InfoNote>
@@ -218,3 +232,5 @@ export function CloudSavesPanel() {
     </Panel>
   );
 }
+
+export default CloudSavesPanel;
