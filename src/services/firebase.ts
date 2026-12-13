@@ -1,24 +1,41 @@
-import { initializeApp, type FirebaseApp } from 'firebase/app';
-import { getAuth, type Auth } from 'firebase/auth';
-import { getFirestore, type Firestore } from 'firebase/firestore';
+import type { FirebaseApp } from 'firebase/app';
+import type { Auth } from 'firebase/auth';
+import type { Firestore } from 'firebase/firestore';
 
-const env = import.meta.env;
+export interface FirebaseConfigValues {
+  apiKey: string;
+  authDomain: string;
+  projectId: string;
+  storageBucket: string;
+  messagingSenderId: string;
+  appId: string;
+}
 
-export const firebaseConfig = {
-  apiKey: env.VITE_FIREBASE_API_KEY ?? '',
-  authDomain: env.VITE_FIREBASE_AUTH_DOMAIN ?? '',
-  projectId: env.VITE_FIREBASE_PROJECT_ID ?? '',
-  storageBucket: env.VITE_FIREBASE_STORAGE_BUCKET ?? '',
-  messagingSenderId: env.VITE_FIREBASE_MESSAGING_SENDER_ID ?? '',
-  appId: env.VITE_FIREBASE_APP_ID ?? '',
-};
+/**
+ * Firebase 웹 설정은 `public/firebase-config.js`가 `window`에 넣습니다.
+ * 빌드 환경 변수를 쓰지 않으므로 번들을 다시 만들지 않고도 값을 바꿀 수 있습니다.
+ */
+export function getFirebaseConfig(): FirebaseConfigValues {
+  const raw = typeof window !== 'undefined' ? window.CORPORATE_EMPIRE_FIREBASE_CONFIG : undefined;
+  return {
+    apiKey: String(raw?.apiKey ?? '').trim(),
+    authDomain: String(raw?.authDomain ?? '').trim(),
+    projectId: String(raw?.projectId ?? '').trim(),
+    storageBucket: String(raw?.storageBucket ?? '').trim(),
+    messagingSenderId: String(raw?.messagingSenderId ?? '').trim(),
+    appId: String(raw?.appId ?? '').trim(),
+  };
+}
 
-/** True when every value of the Firebase web config is present. */
-export const firebaseConfigured =
-  Boolean(firebaseConfig.apiKey) &&
-  Boolean(firebaseConfig.authDomain) &&
-  Boolean(firebaseConfig.projectId) &&
-  Boolean(firebaseConfig.appId);
+/** True when every required value of the Firebase web config is present. */
+export function firebaseConfigured(): boolean {
+  const config = getFirebaseConfig();
+  return Boolean(config.apiKey) && Boolean(config.authDomain) && Boolean(config.projectId) && Boolean(config.appId);
+}
+
+export function firebaseProjectId(): string {
+  return getFirebaseConfig().projectId;
+}
 
 export interface FirebaseServices {
   app: FirebaseApp;
@@ -26,23 +43,40 @@ export interface FirebaseServices {
   db: Firestore;
 }
 
-let services: FirebaseServices | null = null;
+let servicesPromise: Promise<FirebaseServices | null> | null = null;
 
-/** Returns the Firebase services, or null when the config is missing. */
-export function firebaseServices(): FirebaseServices | null {
-  if (!firebaseConfigured) return null;
-  if (!services) {
-    const app = initializeApp(firebaseConfig);
-    services = { app, auth: getAuth(app), db: getFirestore(app) };
-  }
-  return services;
+/**
+ * Firebase SDK는 처음 호출할 때 동적으로 불러옵니다.
+ * 로그인이나 클라우드 화면을 열기 전에는 SDK 코드가 내려받아지지 않습니다.
+ */
+export function firebaseServices(): Promise<FirebaseServices | null> {
+  if (!servicesPromise) servicesPromise = initFirebase();
+  return servicesPromise;
 }
 
-export const FIREBASE_ENV_NAMES = [
-  'VITE_FIREBASE_API_KEY',
-  'VITE_FIREBASE_AUTH_DOMAIN',
-  'VITE_FIREBASE_PROJECT_ID',
-  'VITE_FIREBASE_STORAGE_BUCKET',
-  'VITE_FIREBASE_MESSAGING_SENDER_ID',
-  'VITE_FIREBASE_APP_ID',
+async function initFirebase(): Promise<FirebaseServices | null> {
+  const config = getFirebaseConfig();
+  if (!firebaseConfigured()) return null;
+  try {
+    const [{ initializeApp }, { getAuth }, { getFirestore }] = await Promise.all([
+      import('firebase/app'),
+      import('firebase/auth'),
+      import('firebase/firestore'),
+    ]);
+    const app = initializeApp(config);
+    return { app, auth: getAuth(app), db: getFirestore(app) };
+  } catch (error) {
+    console.error('[CORPORATE EMPIRE] Firebase를 불러오지 못했습니다.', error);
+    servicesPromise = null;
+    return null;
+  }
+}
+
+export const FIREBASE_CONFIG_FIELDS = [
+  'apiKey',
+  'authDomain',
+  'projectId',
+  'storageBucket',
+  'messagingSenderId',
+  'appId',
 ] as const;

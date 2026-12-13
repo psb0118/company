@@ -1,5 +1,4 @@
 import { collection, deleteDoc, doc, getDoc, getDocs, setDoc } from 'firebase/firestore';
-import type { User } from 'firebase/auth';
 import type { WorldState } from '../types/game';
 import { valuationOf } from '../game/finance';
 import { formatDate } from '../game/rng';
@@ -20,8 +19,8 @@ export interface CloudSaveSummary {
 /** Firestore rejects documents larger than 1 MiB. Keep a safety margin. */
 const MAX_DOCUMENT_BYTES = 950 * 1024;
 
-function savesCollection(uid: string) {
-  const services = firebaseServices();
+async function savesCollection(uid: string) {
+  const services = await firebaseServices();
   if (!services) return null;
   return collection(services.db, 'users', uid, 'saves');
 }
@@ -30,8 +29,8 @@ export function cloudSavePath(uid: string, slot: string): string {
   return `users/${uid}/saves/${slot}`;
 }
 
-export async function listCloudSaves(user: User): Promise<CloudSaveSummary[]> {
-  const collectionRef = savesCollection(user.uid);
+export async function listCloudSaves(user: { uid: string }): Promise<CloudSaveSummary[]> {
+  const collectionRef = await savesCollection(user.uid);
   if (!collectionRef) return [];
   const snapshot = await getDocs(collectionRef);
   return snapshot.docs
@@ -51,12 +50,12 @@ export async function listCloudSaves(user: User): Promise<CloudSaveSummary[]> {
 }
 
 export async function uploadCloudSave(
-  user: User,
+  user: { uid: string },
   slot: SaveSlotId,
   world: WorldState,
 ): Promise<{ ok: boolean; error?: string; savedAt?: string }> {
-  const services = firebaseServices();
-  if (!services) return { ok: false, error: 'Firebase 설정이 없습니다.' };
+  const services = await firebaseServices();
+  if (!services) return { ok: false, error: '클라우드 설정이 없습니다.' };
   const player = world.companies.find((company) => company.isPlayer);
   if (!player) return { ok: false, error: '저장할 기업이 없습니다.' };
 
@@ -99,8 +98,8 @@ export async function uploadCloudSave(
 }
 
 export async function downloadCloudSave(slot: string): Promise<{ ok: true; world: WorldState } | { ok: false; error: string }> {
-  const services = firebaseServices();
-  if (!services) return { ok: false, error: 'Firebase 설정이 없습니다.' };
+  const services = await firebaseServices();
+  if (!services) return { ok: false, error: '클라우드 설정이 없습니다.' };
   if (!services.auth.currentUser) return { ok: false, error: 'Google 로그인이 필요합니다.' };
 
   try {
@@ -121,8 +120,8 @@ export async function downloadCloudSave(slot: string): Promise<{ ok: true; world
 }
 
 export async function deleteCloudSave(slot: string): Promise<{ ok: boolean; error?: string }> {
-  const services = firebaseServices();
-  if (!services) return { ok: false, error: 'Firebase 설정이 없습니다.' };
+  const services = await firebaseServices();
+  if (!services) return { ok: false, error: '클라우드 설정이 없습니다.' };
   if (!services.auth.currentUser) return { ok: false, error: 'Google 로그인이 필요합니다.' };
   try {
     await deleteDoc(doc(services.db, 'users', services.auth.currentUser.uid, 'saves', slot));
@@ -132,10 +131,11 @@ export async function deleteCloudSave(slot: string): Promise<{ ok: boolean; erro
   }
 }
 
-function describeFirestoreError(error: unknown): string {
+export function describeFirestoreError(error: unknown): string {
   const code = typeof error === 'object' && error !== null && 'code' in error ? String((error as { code: unknown }).code) : '';
   if (code === 'permission-denied') return 'Firestore 보안 규칙이 이 작업을 막았습니다. 규칙을 확인하세요.';
   if (code === 'unavailable') return '네트워크에 연결할 수 없습니다. 잠시 후 다시 시도하세요.';
-  if (code === 'resource-exhausted' || code === 'invalid-argument') return '세이브가 Firestore 문서 크기 한도를 넘었습니다.';
+  if (code === 'resource-exhausted' || code === 'invalid-argument') return '저장할 데이터가 Firestore 문서 크기 한도를 넘었습니다.';
+  if (code === 'not-found') return 'Firestore 데이터베이스가 없습니다. Firebase 콘솔에서 만드세요.';
   return error instanceof Error ? error.message : '클라우드 작업에 실패했습니다.';
 }

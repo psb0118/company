@@ -1,6 +1,7 @@
 rules_version = '2';
 
 // Google 로그인 사용자만 자기 세이브를 읽고 쓸 수 있습니다.
+// 기업 공개 목록은 누구나 읽을 수 있고, 지분 인수 제안은 판매자와 구매자만 읽습니다.
 service cloud.firestore {
   match /databases/{database}/documents {
     match /users/{userId}/saves/{slotId} {
@@ -9,6 +10,38 @@ service cloud.firestore {
         && request.auth.uid == userId
         && request.resource.data.owner == userId
         && request.resource.size < 950 * 1024;
+    }
+
+    match /empires/{uid} {
+      // 공개 기업 요약. 세이브 데이터는 여기에 넣지 않습니다.
+      allow read: if true;
+      allow create, update: if request.auth != null
+        && request.auth.uid == uid
+        && request.resource.data.ownerUid == uid
+        && request.resource.data.companyName is string
+        && request.resource.data.companyName.size() <= 40
+        && request.resource.data.stakePercent is number
+        && request.resource.data.stakePercent >= 0
+        && request.resource.data.stakePercent <= 49
+        && request.resource.data.askingPrice is number
+        && request.resource.data.askingPrice >= 0;
+      allow delete: if request.auth != null && request.auth.uid == uid;
+
+      match /offers/{buyerUid} {
+        allow read: if request.auth != null
+          && (request.auth.uid == uid || request.auth.uid == buyerUid);
+        // 구매자가 제안을 만들고, 판매자만 정산 상태로 바꿉니다.
+        allow create: if request.auth != null
+          && request.auth.uid == buyerUid
+          && request.resource.data.buyerUid == buyerUid
+          && request.resource.data.status == 'pending'
+          && request.resource.data.price is number
+          && request.resource.data.price >= get(/databases/$(database)/documents/empires/$(uid)).data.askingPrice
+          && request.resource.data.stakePercent <= get(/databases/$(database)/documents/empires/$(uid)).data.stakeRemaining
+          && get(/databases/$(database)/documents/empires/$(uid)).data.forSale == true;
+        allow update: if request.auth != null && request.auth.uid == uid;
+        allow delete: if false;
+      }
     }
 
     match /{document=**} {

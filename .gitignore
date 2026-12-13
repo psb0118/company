@@ -6,7 +6,6 @@ release/
 .DS_Store
 .env
 .env.*
-!.env.example
 coverage/
 *.sqlite
 *.sqlite-journal

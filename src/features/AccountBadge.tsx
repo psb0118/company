@@ -22,7 +22,7 @@ export function AccountBadge({ compact = false }: { compact?: boolean }) {
     }
   }, [error, showToast]);
 
-  if (status === 'disabled' || !firebaseConfigured) {
+  if (status === 'disabled' || !firebaseConfigured()) {
     return (
       <Button
         size="sm"
@@ -30,7 +30,7 @@ export function AccountBadge({ compact = false }: { compact?: boolean }) {
         title="Firebase 설정이 필요합니다"
         onClick={() => {
           go('settings');
-          showToast('Firebase 설정이 없습니다. 설정 화면의 클라우드 세이브 안내를 확인하세요.', 'info');
+          showToast('클라우드 설정이 없습니다. firebase-config.js와 설정 안내를 확인하세요.', 'info');
         }}
       >
         ☁ 클라우드 설정
@@ -38,11 +38,11 @@ export function AccountBadge({ compact = false }: { compact?: boolean }) {
     );
   }
 
-  if (status === 'loading') {
+  if (status === 'loading' && !user) {
     return <span className="text-[11px] text-slate-500">로그인 확인 중…</span>;
   }
 
-  if (status === 'signed-in' && user) {
+  if (user) {
     return (
       <div className="flex items-center gap-2 rounded-md border border-white/5 bg-white/[0.02] px-2 py-1">
         {user.photoUrl ? (

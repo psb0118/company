@@ -4,11 +4,12 @@
     <meta charset="UTF-8" />
     <meta
       http-equiv="Content-Security-Policy"
-      content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' ws://localhost:3000 http://localhost:3000;"
+      content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://*.googleusercontent.com; font-src 'self' data:; connect-src 'self' ws://localhost:3000 http://localhost:3000 https://*.googleapis.com https://*.firebaseapp.com https://*.firebaseio.com wss://*.firebaseio.com; frame-src https://*.firebaseapp.com https://accounts.google.com;"
     />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="description" content="CORPORATE EMPIRE - 기업 경영 시뮬레이션" />
     <title>CORPORATE EMPIRE</title>
+    <script src="./site/firebase-config.js"></script>
     <script type="module" crossorigin src="./site/assets/app.js"></script>
     <link rel="stylesheet" crossorigin href="./site/assets/app.css">
   </head>
