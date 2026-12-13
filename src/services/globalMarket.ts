@@ -1,49 +1,10 @@
 import { collection, doc, getDocs, limit, query, setDoc, updateDoc } from 'firebase/firestore';
 import type { Company, IndustryId, WorldState } from '../types/game';
 import { valuationOf } from '../game/finance';
-import { monthlyDividendOf, stakePriceOf } from '../game/holdings';
-
-export { stakePriceOf };
-import { formatDate } from '../game/rng';
+import { stakePriceOf } from '../game/holdings';
+import type { MarketListing, MarketOffer, StakePercent } from '../game/listing';
 import { firebaseServices } from './firebase';
-import { describeFirestoreError } from './cloudSaves';
-
-export interface MarketListing {
-  ownerUid: string;
-  ownerName: string;
-  companyName: string;
-  industry: IndustryId;
-  logoGlyph: string;
-  color: string;
-  description: string;
-  day: number;
-  updatedAt: string;
-  valuation: number;
-  sharePrice: number;
-  ipoDone: boolean;
-  netAnnual: number;
-  revenueAnnual: number;
-  employees: number;
-  products: string[];
-  /** Stake offered to other players, in percent (10, 25 or 49). */
-  stakePercent: number;
-  stakeRemaining: number;
-  askingPrice: number;
-  forSale: boolean;
-}
-
-export interface MarketOffer {
-  buyerUid: string;
-  buyerName: string;
-  companyName: string;
-  price: number;
-  stakePercent: number;
-  status: 'pending' | 'settled';
-  createdAt: string;
-}
-
-export const STAKE_OPTIONS = [10, 25, 49] as const;
-export type StakePercent = (typeof STAKE_OPTIONS)[number];
+import { describeFirestoreError } from './firestoreError';
 
 function annualFigures(company: Company, world: WorldState): { netAnnual: number; revenueAnnual: number } {
   const recent = company.monthly.slice(-12);
@@ -89,10 +50,6 @@ export function buildListing(world: WorldState, user: { uid: string; name: strin
     askingPrice: stakePriceOf(valuation, stakePercent),
     forSale: stakePercent > 0,
   };
-}
-
-export function dividendPreview(listing: { netAnnual: number }, stakePercent: number): number {
-  return monthlyDividendOf(listing.netAnnual, stakePercent);
 }
 
 /** Publishes or refreshes my company on the public market. */
@@ -247,8 +204,4 @@ export async function reduceRemainingStake(sellerUid: string, soldPercent: numbe
   } catch {
     // The listing can be refreshed by the seller from the panel.
   }
-}
-
-export function listingSummary(listing: MarketListing): string {
-  return `${listing.companyName} · ${formatDate(listing.day)} · ${listing.employees}명`;
 }

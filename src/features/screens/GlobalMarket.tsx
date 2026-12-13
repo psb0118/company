@@ -3,13 +3,13 @@ import { useAuthStore } from '../../store/authStore';
 import { useGameStore, useWorld } from '../../store/gameStore';
 import { useCurrentCompany } from '../../store/gameStore';
 import { firebaseConfigured } from '../../services/firebase';
-import { applySaleSettlement, applyStakePurchase, holdingsOf } from '../../game/holdings';
+import { applySaleSettlement, applyStakePurchase, holdingsOf, stakePriceOf } from '../../game/holdings';
 import { INDUSTRIES } from '../../game/data/industries';
 import { valuationOf } from '../../game/finance';
 import { moneyShort } from '../../game/rng';
 import { Badge, Button, ConfirmButton, Empty, InfoNote, KeyValue, Panel, Stat } from '../ui';
-import type { MarketListing, MarketOffer, StakePercent } from '../../services/globalMarket';
-import { STAKE_OPTIONS, dividendPreview, listingSummary, stakePriceOf } from '../../services/globalMarket';
+import type { MarketListing, MarketOffer, StakePercent } from '../../game/listing';
+import { STAKE_OPTIONS, dividendPreview, listingSummary } from '../../game/listing';
 
 export default function GlobalMarketPanel() {
   const world = useWorld();
