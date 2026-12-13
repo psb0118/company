@@ -1,7 +1,10 @@
 import { collection, deleteDoc, doc, getDoc, getDocs, limit, query, runTransaction, setDoc } from 'firebase/firestore';
 import type { Company, WorldState } from '../types/game';
 import { valuationOf } from '../game/finance';
-import { applySaleSettlement, pendingPurchasesOf, refundStakePurchase, resolvePendingPurchase, stakePriceOf } from '../game/holdings';
+import { applySaleSettlement, stakePriceOf } from '../game/holdings';
+import { reconcilePurchasesWith, type PurchaseLookup, type ReconcileResult } from '../game/purchaseReconcile';
+
+export type { ReconcileResult };
 import type { MarketListing, MarketOffer, StakePercent } from '../game/listing';
 import { firebaseServices } from './firebase';
 import { describeFirestoreError } from './firestoreError';
@@ -150,9 +153,7 @@ export async function createStakeOffer(
   }
 }
 
-export interface OfferLookup {
-  ok: boolean;
-  /** null means the offer no longer exists (cancelled or deleted). */
+interface OfferLookup extends PurchaseLookup {
   offer: MarketOffer | null;
 }
 
@@ -305,38 +306,12 @@ export async function autoSettleSales(uid: string, world: WorldState): Promise<S
   }
 }
 
-export interface ReconcileResult {
-  refunded: number;
-  refundTotal: number;
-  completed: number;
-}
-
 /**
- * Runs for the buyer. Refused or deleted offers are refunded automatically, and
- * settled offers clear their pending marker.
+ * Runs for the buyer. The decision is in game/purchaseReconcile.ts and is
+ * covered by tests/purchaseReconcile.test.ts.
  */
 export async function reconcilePurchases(uid: string, world: WorldState): Promise<ReconcileResult> {
   const services = await firebaseServices();
   if (!services) return { refunded: 0, refundTotal: 0, completed: 0 };
-  let refunded = 0;
-  let refundTotal = 0;
-  let completed = 0;
-  for (const pending of pendingPurchasesOf(world)) {
-    const lookup = await fetchOffer(pending.sellerUid, uid);
-    // A read error must not refund a live offer.
-    if (!lookup.ok) continue;
-    const offer = lookup.offer;
-    if (offer && offer.status === 'pending') continue;
-    if (offer && offer.status === 'settled') {
-      resolvePendingPurchase(world, pending.sellerUid);
-      completed += 1;
-      continue;
-    }
-    const result = refundStakePurchase(world, pending.sellerUid);
-    if (result.ok) {
-      refunded += 1;
-      refundTotal += pending.price;
-    }
-  }
-  return { refunded, refundTotal, completed };
+  return reconcilePurchasesWith(world, { lookup: (sellerUid) => fetchOffer(sellerUid, uid) });
 }
