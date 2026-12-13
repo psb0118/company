@@ -24,6 +24,8 @@ export interface MarketListing {
   stakeRemaining: number;
   askingPrice: number;
   forSale: boolean;
+  /** Set while one buyer reserved the stake, so no other buyer can join. */
+  pendingBuyerUid?: string | null;
 }
 
 export interface MarketOffer {

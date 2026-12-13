@@ -323,6 +323,7 @@ export default function GlobalMarketPanel() {
                 {listings.map((listing) => {
                   const affordable = company.cash >= listing.askingPrice;
                   const owned = holdings.some((holding) => holding.ownerUid === listing.ownerUid);
+                  const reserved = listing.pendingBuyerUid ?? null;
                   const industryName = INDUSTRIES[listing.industry]?.name ?? listing.industry;
                   return (
                     <div key={listing.ownerUid} className="rounded-lg border border-white/5 bg-white/[0.02] p-3">
@@ -350,6 +351,8 @@ export default function GlobalMarketPanel() {
                         </div>
                         {owned ? (
                           <Badge tone="positive">보유 중</Badge>
+                        ) : reserved ? (
+                          <Badge tone="warning">{reserved === user.uid ? '내 인수 진행 중' : '다른 구매자 인수 진행 중'}</Badge>
                         ) : (
                           <ConfirmButton
                             size="sm"

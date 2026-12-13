@@ -15,7 +15,7 @@ service cloud.firestore {
     match /empires/{uid} {
       // 공개 기업 요약. 세이브 데이터는 여기에 넣지 않습니다.
       allow read: if true;
-      allow create, update: if request.auth != null
+      allow create: if request.auth != null
         && request.auth.uid == uid
         && request.resource.data.ownerUid == uid
         && request.resource.data.companyName is string
@@ -25,6 +25,32 @@ service cloud.firestore {
         && request.resource.data.stakePercent <= 49
         && request.resource.data.askingPrice is number
         && request.resource.data.askingPrice >= 0;
+      // 판매자는 자기 기업을 갱신합니다. 구매자는 지분 예약만 세우고 풉니다.
+      allow update: if request.auth != null && (
+        (
+          request.auth.uid == uid
+          && request.resource.data.ownerUid == uid
+          && request.resource.data.companyName is string
+          && request.resource.data.companyName.size() <= 40
+          && request.resource.data.stakePercent is number
+          && request.resource.data.stakePercent <= 49
+          && request.resource.data.askingPrice is number
+        )
+        || (
+          request.resource.data.diff(resource.data).affectedKeys().hasOnly(['pendingBuyerUid', 'updatedAt'])
+          && (
+            (
+              resource.data.pendingBuyerUid == request.auth.uid
+              && request.resource.data.pendingBuyerUid == null
+            )
+            || (
+              (!('pendingBuyerUid' in resource.data) || resource.data.pendingBuyerUid == null)
+              && request.resource.data.pendingBuyerUid == request.auth.uid
+              && resource.data.forSale == true
+            )
+          )
+        )
+      );
       allow delete: if request.auth != null && request.auth.uid == uid;
 
       match /offers/{buyerUid} {

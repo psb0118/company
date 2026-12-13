@@ -69,6 +69,7 @@ interface Account {
 suite('stake market on the Firebase emulator', () => {
   let services: FirebaseServices;
   let buyer: Account;
+  let buyer2: Account;
   const sellers: Account[] = [];
 
   async function as(account: Account) {
@@ -112,6 +113,7 @@ suite('stake market on the Firebase emulator', () => {
       return { uid: credential.user.uid, email, world: newWorld(capital) };
     };
     buyer = await makeAccount('buyer', 200_000_000_000);
+    buyer2 = await makeAccount('buyer-two', 200_000_000_000);
     sellers.push(await makeAccount('seller-a', 50_000_000_000));
     sellers.push(await makeAccount('seller-b', 50_000_000_000));
     sellers.push(await makeAccount('seller-c', 50_000_000_000));
@@ -169,6 +171,10 @@ suite('stake market on the Firebase emulator', () => {
     const reconciled = await reconcilePurchases(buyer.uid, buyer.world);
     expect(reconciled).toEqual({ refunded: 0, refundTotal: 0, completed: 1 });
     expect(pendingPurchasesOf(buyer.world)).toHaveLength(0);
+
+    // The sold listing cannot be bought by anyone else.
+    await as(buyer2);
+    expect((await createStakeOffer(listing, { uid: buyer2.uid, name: '구매자 2' })).ok).toBe(false);
   }, 60_000);
 
   it('refunds a buyer cancel', async () => {
@@ -193,6 +199,35 @@ suite('stake market on the Firebase emulator', () => {
     expect(refund.ok).toBe(true);
     expect(player(buyer.world).cash).toBe(before);
     expect(pendingPurchasesOf(buyer.world)).toHaveLength(0);
+  }, 60_000);
+
+  it('blocks a second buyer until the pending offer is settled or cancelled', async () => {
+    const seller = sellers[2];
+    const listing = await publish(seller);
+
+    await as(buyer);
+    expect((await createStakeOffer(listing, { uid: buyer.uid, name: '구매자 1' })).ok).toBe(true);
+
+    // A republish while a buyer waits must not open a second slot.
+    await as(seller);
+    expect(await publishListing(seller.world, { uid: seller.uid, name: seller.email }, 25)).toEqual({ ok: true });
+
+    await as(buyer2);
+    const blocked = await createStakeOffer(listing, { uid: buyer2.uid, name: '구매자 2' });
+    expect(blocked.ok).toBe(false);
+    expect(blocked.error ?? '').toContain('인수');
+
+    await as(seller);
+    const incoming = await fetchIncomingOffers(seller.uid);
+    expect(incoming.filter((offer) => offer.status === 'pending')).toHaveLength(1);
+
+    await as(buyer);
+    expect(await cancelStakeOffer(seller.uid, buyer.uid)).toEqual({ ok: true });
+
+    await as(buyer2);
+    const allowed = await createStakeOffer(listing, { uid: buyer2.uid, name: '구매자 2' });
+    expect(allowed).toEqual({ ok: true });
+    expect(await cancelStakeOffer(seller.uid, buyer2.uid)).toEqual({ ok: true });
   }, 60_000);
 
   it('refunds a saved purchase when its offer never reached the seller', async () => {

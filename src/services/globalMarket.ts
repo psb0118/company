@@ -1,4 +1,4 @@
-import { collection, deleteDoc, doc, getDoc, getDocs, limit, query, runTransaction, setDoc } from 'firebase/firestore';
+import { collection, doc, getDoc, getDocs, limit, query, runTransaction, setDoc } from 'firebase/firestore';
 import type { Company, WorldState } from '../types/game';
 import { valuationOf } from '../game/finance';
 import { applySaleSettlement, stakePriceOf } from '../game/holdings';
@@ -52,6 +52,7 @@ export function buildListing(world: WorldState, user: { uid: string; name: strin
     stakeRemaining: stakePercent,
     askingPrice: stakePriceOf(valuation, stakePercent),
     forSale: stakePercent > 0,
+    pendingBuyerUid: null,
   };
 }
 
@@ -67,7 +68,11 @@ export async function publishListing(
   const listing = buildListing(world, user, stakePercent);
   if (!listing) return { ok: false, error: '공개할 기업이 없습니다.' };
   try {
-    await setDoc(doc(services.db, 'empires', user.uid), listing);
+    const ref = doc(services.db, 'empires', user.uid);
+    // A republish must not drop a reservation that a buyer is waiting on.
+    const existing = await getDoc(ref);
+    const pending = existing.exists() ? existing.data().pendingBuyerUid : null;
+    await setDoc(ref, { ...listing, pendingBuyerUid: typeof pending === 'string' ? pending : null });
     return { ok: true };
   } catch (error) {
     return { ok: false, error: describeFirestoreError(error) };
@@ -113,6 +118,7 @@ function toListing(id: string, raw: Record<string, unknown>): MarketListing {
     stakeRemaining: Number(raw.stakeRemaining ?? 0),
     askingPrice: Number(raw.askingPrice ?? 0),
     forSale: Boolean(raw.forSale),
+    pendingBuyerUid: typeof raw.pendingBuyerUid === 'string' ? raw.pendingBuyerUid : null,
   };
 }
 
@@ -146,8 +152,35 @@ export async function createStakeOffer(
     createdAt: new Date().toISOString(),
   };
   try {
-    await setDoc(doc(services.db, 'empires', listing.ownerUid, 'offers', buyer.uid), offer);
-    return { ok: true };
+    // One transaction reserves the stake for this buyer. A second buyer cannot
+    // create an offer until this one is settled or cancelled.
+    const result = await runTransaction(services.db, async (transaction) => {
+      const listingRef = doc(services.db, 'empires', listing.ownerUid);
+      const listingSnapshot = await transaction.get(listingRef);
+      if (!listingSnapshot.exists()) {
+        return { ok: false, error: '매물이 사라졌습니다. 새로고침 후 다시 시도하세요.' };
+      }
+      const current = listingSnapshot.data() as Record<string, unknown>;
+      const reserved = typeof current.pendingBuyerUid === 'string' ? current.pendingBuyerUid : null;
+      if (reserved && reserved !== buyer.uid) {
+        return { ok: false, error: '다른 구매자가 인수를 진행 중입니다. 정산이나 취소를 기다리세요.' };
+      }
+      if (current.forSale !== true || Number(current.stakeRemaining ?? 0) < listing.stakePercent) {
+        return { ok: false, error: '이미 판매된 지분입니다.' };
+      }
+      if (Number(current.askingPrice ?? 0) !== listing.askingPrice) {
+        return { ok: false, error: '가격이 바뀌었습니다. 새로고침 후 다시 시도하세요.' };
+      }
+      const offerRef = doc(services.db, 'empires', listing.ownerUid, 'offers', buyer.uid);
+      const offerSnapshot = await transaction.get(offerRef);
+      if (offerSnapshot.exists() && (offerSnapshot.data() as Partial<MarketOffer>).status === 'pending') {
+        return { ok: false, error: '이미 인수 신청한 기업입니다.' };
+      }
+      transaction.set(offerRef, offer);
+      transaction.update(listingRef, { pendingBuyerUid: buyer.uid, updatedAt: new Date().toISOString() });
+      return { ok: true };
+    });
+    return result;
   } catch (error) {
     return { ok: false, error: describeFirestoreError(error) };
   }
@@ -189,7 +222,25 @@ export async function cancelStakeOffer(sellerUid: string, buyerUid: string): Pro
     return { ok: false, error: '구매자 본인만 취소할 수 있습니다.' };
   }
   try {
-    await deleteDoc(doc(services.db, 'empires', sellerUid, 'offers', buyerUid));
+    const cancelled = await runTransaction(services.db, async (transaction) => {
+      const offerRef = doc(services.db, 'empires', sellerUid, 'offers', buyerUid);
+      const listingRef = doc(services.db, 'empires', sellerUid);
+      const offerSnapshot = await transaction.get(offerRef);
+      const listingSnapshot = await transaction.get(listingRef);
+      if (offerSnapshot.exists()) {
+        if ((offerSnapshot.data() as Partial<MarketOffer>).status !== 'pending') return false;
+        transaction.delete(offerRef);
+      }
+      // Release the reservation so another buyer can start.
+      const reserved = listingSnapshot.exists()
+        ? (listingSnapshot.data() as Record<string, unknown>).pendingBuyerUid
+        : null;
+      if (listingSnapshot.exists() && reserved === buyerUid) {
+        transaction.update(listingRef, { pendingBuyerUid: null, updatedAt: new Date().toISOString() });
+      }
+      return true;
+    });
+    if (!cancelled) return { ok: false, error: '이미 정산된 인수입니다. 새로고침하세요.' };
     return { ok: true };
   } catch (error) {
     return { ok: false, error: describeFirestoreError(error) };
@@ -213,13 +264,22 @@ export async function claimOffer(
   try {
     const changed = await runTransaction(services.db, async (transaction) => {
       const ref = doc(services.db, 'empires', sellerUid, 'offers', offer.buyerUid);
+      const listingRef = doc(services.db, 'empires', sellerUid);
       const snapshot = await transaction.get(ref);
       if (!snapshot.exists()) return false;
       if ((snapshot.data() as Partial<MarketOffer>).status !== 'pending') return false;
+      const listingSnapshot = await transaction.get(listingRef);
       transaction.update(ref, {
         status,
         [status === 'settled' ? 'settledAt' : 'refusedAt']: new Date().toISOString(),
       });
+      // The reservation ends with the settlement, so the listing can close cleanly.
+      const reserved = listingSnapshot.exists()
+        ? (listingSnapshot.data() as Record<string, unknown>).pendingBuyerUid
+        : null;
+      if (listingSnapshot.exists() && reserved === offer.buyerUid) {
+        transaction.update(listingRef, { pendingBuyerUid: null, updatedAt: new Date().toISOString() });
+      }
       return true;
     });
     return { ok: true, changed };
@@ -255,7 +315,7 @@ export async function reduceRemainingStake(sellerUid: string): Promise<void> {
   try {
     await setDoc(
       doc(services.db, 'empires', sellerUid),
-      { stakeRemaining: 0, forSale: false, updatedAt: new Date().toISOString() },
+      { stakeRemaining: 0, forSale: false, pendingBuyerUid: null, updatedAt: new Date().toISOString() },
       { merge: true },
     );
   } catch {
