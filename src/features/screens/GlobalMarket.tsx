@@ -129,12 +129,7 @@ export default function GlobalMarketPanel() {
     setBusy(listing.ownerUid);
     try {
       const market = await import('../../services/globalMarket');
-      const result = await market.createStakeOffer(listing, { uid: user.uid, name: user.name });
-      if (!result.ok) {
-        showToast(result.error ?? '지분 인수에 실패했습니다.', 'error');
-        await refresh();
-        return;
-      }
+      // 1. Pay in my own save and write it to disk first.
       act((current) =>
         applyStakePurchase(current, {
           ownerUid: listing.ownerUid,
@@ -149,12 +144,24 @@ export default function GlobalMarketPanel() {
         }),
       );
       const saved = await useGameStore.getState().flushSave();
-      showToast(
-        saved
-          ? '인수 대금을 냈습니다. 판매자가 접속하면 자동으로 정산되고, 그전에는 취소하고 환불받을 수 있습니다.'
-          : '인수는 등록되었지만 자동 저장에 실패했습니다. 직접 저장하세요.',
-        saved ? 'success' : 'error',
-      );
+      if (!saved) {
+        // The save failed, so the seller must never get an offer.
+        act((current) => refundStakePurchase(current, listing.ownerUid));
+        await useGameStore.getState().flushSave();
+        showToast('내 세이브를 저장하지 못해 인수를 시작하지 않았습니다. 판매자에게 대금이 가지 않습니다.', 'error');
+        return;
+      }
+      // 2. Only a saved payment can become an offer for the seller.
+      const result = await market.createStakeOffer(listing, { uid: user.uid, name: user.name });
+      if (!result.ok) {
+        showToast(
+          `인수 대금은 저장했지만 판매자에게 제안을 보내지 못했습니다. 다음 접속 때 자동으로 환불됩니다. (${result.error ?? '네트워크 오류'})`,
+          'error',
+        );
+        await refresh();
+        return;
+      }
+      showToast('인수 대금을 냈습니다. 판매자가 접속하면 자동으로 정산되고, 그전에는 취소하고 환불받을 수 있습니다.', 'success');
       await refresh();
     } finally {
       setBusy(null);
