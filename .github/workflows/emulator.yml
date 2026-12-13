@@ -1,0 +1,46 @@
+name: Emulator trade tests
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: emulator-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  emulator:
+    name: Run the stake flows on the Firebase emulator
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+
+      - name: Use Node.js 22
+        uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Use Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Install dependencies
+        run: npm ci --no-audit --no-fund
+
+      - name: Run the trade flows against Auth and Firestore
+        run: |
+          npx -y firebase-tools@13.35.1 emulators:exec \
+            --only auth,firestore \
+            --project demo-corporate \
+            --config firebase.emulator.json \
+            "npm run test:emulator"

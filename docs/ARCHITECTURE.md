@@ -267,6 +267,8 @@ npm run test:emulator
 
 에뮬레이터가 없는 환경에서는 같은 판단을 순수 함수 테스트로 확인합니다(`tests/stakePurchase.test.ts`, `tests/purchaseReconcile.test.ts`).
 
+GitHub Actions의 `Emulator trade tests` 워크플로가 모든 push와 pull request에서 같은 명령을 자동으로 실행합니다. 실패하면 Actions 화면에 실패 단계가 표시됩니다.
+
 ### 배포 시 주의
 
 - `npm run build:pages`는 `public/firebase-config.js`를 `site/`로 복사하고 `index.html`이 `./site/firebase-config.js`를 불러오게 합니다. CI 번들 검사는 값과 무관하게 통과합니다.
