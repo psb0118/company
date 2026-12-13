@@ -1,6 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import { createNewGame } from '../src/game/founding';
-import { applySaleSettlement, applyStakePurchase, monthlyDividendOf, payHoldingDividends, stakePriceOf } from '../src/game/holdings';
+import {
+  applySaleSettlement,
+  applyStakePurchase,
+  monthlyDividendOf,
+  payHoldingDividends,
+  refundStakePurchase,
+  resolvePendingPurchase,
+  stakePriceOf,
+} from '../src/game/holdings';
 import type { WorldState } from '../src/types/game';
 
 function newWorld(): WorldState {
@@ -56,6 +64,47 @@ describe('stake market helpers', () => {
     expect(company.cash).toBe(before - purchase.price);
     expect(world.holdings).toHaveLength(1);
     expect(world.holdings?.[0].companyName).toBe('이웃 기업');
+  });
+
+  it('tracks a pending purchase so it can be cancelled', () => {
+    const world = newWorld();
+    applyStakePurchase(world, purchase);
+    expect(world.pendingPurchases).toHaveLength(1);
+    expect(world.pendingPurchases?.[0].sellerUid).toBe('uid-other');
+    expect(world.pendingPurchases?.[0].price).toBe(purchase.price);
+  });
+
+  it('refunds a cancelled purchase and removes the holding', () => {
+    const world = newWorld();
+    const company = player(world);
+    const before = company.cash;
+    applyStakePurchase(world, purchase);
+    const refunded = refundStakePurchase(world, 'uid-other');
+    expect(refunded.ok).toBe(true);
+    expect(company.cash).toBe(before);
+    expect(world.holdings).toHaveLength(0);
+    expect(world.pendingPurchases).toHaveLength(0);
+    expect(refundStakePurchase(world, 'uid-other').ok).toBe(false);
+  });
+
+  it('deducts dividends already paid from a refund', () => {
+    const world = newWorld();
+    const company = player(world);
+    applyStakePurchase(world, purchase);
+    world.clock.day = 30;
+    payHoldingDividends(world);
+    const beforeRefund = company.cash;
+    const result = refundStakePurchase(world, 'uid-other');
+    expect(result.ok).toBe(true);
+    expect(company.cash - beforeRefund).toBe(purchase.price - purchase.monthlyDividend);
+  });
+
+  it('clears the pending marker but keeps the holding after settlement', () => {
+    const world = newWorld();
+    applyStakePurchase(world, purchase);
+    resolvePendingPurchase(world, 'uid-other');
+    expect(world.pendingPurchases).toHaveLength(0);
+    expect(world.holdings).toHaveLength(1);
   });
 
   it('rejects a duplicate or unaffordable purchase', () => {

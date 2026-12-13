@@ -32,7 +32,7 @@ export interface MarketOffer {
   companyName: string;
   price: number;
   stakePercent: number;
-  status: 'pending' | 'settled';
+  status: 'pending' | 'settled' | 'refused';
   createdAt: string;
 }
 

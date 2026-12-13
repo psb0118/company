@@ -11,6 +11,7 @@ import { MarketingScreen, ProductionScreen, ProductsScreen, RnDScreen } from './
 import { CompetitorsScreen, EconomyScreen, FinanceScreen, MarketScreen } from './features/screens/FinanceScreens';
 import { ExpansionScreen, SettingsScreen } from './features/screens/ExpansionSettings';
 import { CityScreen } from './city/CityScreen';
+import { firebaseConfigured } from './services/firebase';
 
 function GameLoopHost() {
   const engine = useGameStore((state) => state.engine);
@@ -108,8 +109,43 @@ function GameContent() {
   );
 }
 
+/**
+ * Standing sales are paid as soon as the seller opens the game, and purchases
+ * that the seller refused are refunded. This runs once per loaded game.
+ */
+function useMarketAutoSettle(): void {
+  const engine = useGameStore((state) => state.engine);
+  const userId = useAuthStore((state) => state.user?.uid);
+
+  useEffect(() => {
+    if (!engine || !userId || !firebaseConfigured()) return;
+    let active = true;
+    void (async () => {
+      try {
+        const market = await import('./services/globalMarket');
+        const sales = await market.autoSettleSales(userId, engine.world);
+        const purchases = await market.reconcilePurchases(userId, engine.world);
+        if (!active) return;
+        const messages: string[] = [];
+        if (sales.settled > 0) messages.push(`지분 판매 대금 ${Math.round(sales.total / 1e8)}억원을 자동 정산했습니다.`);
+        if (purchases.refunded > 0) messages.push(`취소된 인수 ${purchases.refunded}건의 대금을 돌려받았습니다.`);
+        if (messages.length === 0) return;
+        useGameStore.setState((state) => ({ tick: state.tick + 1 }));
+        useGameStore.getState().showToast(messages.join(' '), 'success');
+        void useGameStore.getState().saveSlot('autosave', true);
+      } catch {
+        // Offline or missing Firestore: nothing is lost, the next open retries.
+      }
+    })();
+    return () => {
+      active = false;
+    };
+  }, [engine, userId]);
+}
+
 export default function App() {
   const screen = useGameStore((state) => state.screen);
+  useMarketAutoSettle();
 
   useEffect(() => {
     void useGameStore.getState().boot();

@@ -324,6 +324,18 @@ export interface Holding {
   acquiredDay: number;
 }
 
+export interface PendingPurchase {
+  /** Seller uid. At most one pending purchase per seller. */
+  id: string;
+  sellerUid: string;
+  sellerName: string;
+  companyName: string;
+  stakePercent: number;
+  price: number;
+  monthlyDividend: number;
+  createdAt: string;
+}
+
 export interface GameSettings {
   autoSaveEnabled: boolean;
   autoSaveEveryDays: number;
@@ -354,6 +366,7 @@ export interface WorldState {
   effects: ActiveEffect[];
   settings: GameSettings;
   holdings?: Holding[];
+  pendingPurchases?: PendingPurchase[];
   stats: {
     totalEmployees: number;
     totalFacilities: number;

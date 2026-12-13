@@ -1,4 +1,4 @@
-import type { Holding, IndustryId, WorldState } from '../types/game';
+import type { Holding, IndustryId, PendingPurchase, WorldState } from '../types/game';
 import { addCash } from './finance';
 import { addNews } from './news';
 import { makeId } from './rng';
@@ -8,6 +8,10 @@ export const HOLDING_PAYMENT_MONTHS = 120;
 
 export function holdingsOf(world: WorldState): Holding[] {
   return world.holdings ?? [];
+}
+
+export function pendingPurchasesOf(world: WorldState): PendingPurchase[] {
+  return world.pendingPurchases ?? [];
 }
 
 /** Price for a stake in another player's company. The 5% is the broker fee. */
@@ -63,6 +67,19 @@ export function applyStakePurchase(world: WorldState, purchase: StakePurchase): 
     acquiredDay: world.clock.day,
   };
   world.holdings = [...holdingsOf(world), holding];
+  world.pendingPurchases = [
+    ...pendingPurchasesOf(world).filter((item) => item.sellerUid !== purchase.ownerUid),
+    {
+      id: purchase.ownerUid,
+      sellerUid: purchase.ownerUid,
+      sellerName: purchase.ownerName,
+      companyName: purchase.companyName,
+      stakePercent: purchase.stakePercent,
+      price: purchase.price,
+      monthlyDividend: purchase.monthlyDividend,
+      createdAt: new Date().toISOString(),
+    },
+  ];
   addNews(
     world,
     'market',
@@ -71,6 +88,43 @@ export function applyStakePurchase(world: WorldState, purchase: StakePurchase): 
     2,
   );
   return { ok: true, message: `${purchase.companyName} 지분 ${purchase.stakePercent}%를 인수했습니다.` };
+}
+
+/** Keeps the holding and clears the pending marker after the seller settles. */
+export function resolvePendingPurchase(world: WorldState, sellerUid: string): void {
+  world.pendingPurchases = pendingPurchasesOf(world).filter((item) => item.sellerUid !== sellerUid);
+}
+
+/**
+ * Cancels a pending purchase and returns the money. Dividends already paid are
+ * deducted, so a buyer cannot profit from a cancel.
+ */
+export function refundStakePurchase(world: WorldState, sellerUid: string): { ok: boolean; message: string } {
+  const player = world.companies.find((company) => company.isPlayer);
+  if (!player) return { ok: false, message: '경영할 수 있는 기업이 없습니다.' };
+  const pending = pendingPurchasesOf(world).find((item) => item.sellerUid === sellerUid);
+  if (!pending) return { ok: false, message: '인수 신청 내역이 없습니다.' };
+  const holding = holdingsOf(world).find((item) => item.ownerUid === sellerUid);
+  const paidMonths = holding ? HOLDING_PAYMENT_MONTHS - holding.paymentsLeft : 0;
+  const dividends = holding ? paidMonths * holding.monthlyDividend : 0;
+  const refund = Math.max(0, pending.price - dividends);
+
+  world.pendingPurchases = pendingPurchasesOf(world).filter((item) => item.sellerUid !== sellerUid);
+  world.holdings = holdingsOf(world).filter((item) => item.ownerUid !== sellerUid);
+  addCash(player, refund, 'other', `${pending.companyName} 지분 인수 취소 환불`, world.clock.day);
+  addNews(
+    world,
+    'market',
+    `${player.name}, ${pending.companyName} 지분 인수 취소`,
+    `인수 대금 ${formatRefund(refund)}을 돌려받았습니다.`,
+    1,
+  );
+  return { ok: true, message: `${pending.companyName} 인수를 취소하고 ${formatRefund(refund)}을 돌려받았습니다.` };
+}
+
+function formatRefund(amount: number): string {
+  if (amount >= 1e8) return `${(amount / 1e8).toFixed(1)}억원`;
+  return `${Math.round(amount / 1e4).toLocaleString('ko-KR')}만원`;
 }
 
 export interface SaleSettlement {

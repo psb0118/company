@@ -3,7 +3,7 @@ import { useAuthStore } from '../../store/authStore';
 import { useGameStore, useWorld } from '../../store/gameStore';
 import { useCurrentCompany } from '../../store/gameStore';
 import { firebaseConfigured } from '../../services/firebase';
-import { applySaleSettlement, applyStakePurchase, holdingsOf, stakePriceOf } from '../../game/holdings';
+import { applyStakePurchase, holdingsOf, pendingPurchasesOf, refundStakePurchase, stakePriceOf } from '../../game/holdings';
 import { INDUSTRIES } from '../../game/data/industries';
 import { valuationOf } from '../../game/finance';
 import { moneyShort } from '../../game/rng';
@@ -29,6 +29,7 @@ export default function GlobalMarketPanel() {
   const [busy, setBusy] = useState<string | null>(null);
   const [panelError, setPanelError] = useState<string | null>(null);
   const holdings = holdingsOf(world);
+  const pending = pendingPurchasesOf(world);
   const configured = firebaseConfigured();
   const signedIn = status === 'signed-in' && !!user;
 
@@ -51,17 +52,47 @@ export default function GlobalMarketPanel() {
     }
   }, [user]);
 
+  /** Pays pending sales and refunds closed purchases. Safe to run many times. */
+  const settleAndRefresh = useCallback(async () => {
+    if (!user) return;
+    const store = useGameStore.getState();
+    const currentWorld = store.engine?.world;
+    if (!currentWorld) return;
+    try {
+      const market = await import('../../services/globalMarket');
+      const [sales, purchases] = await Promise.all([
+        market.autoSettleSales(user.uid, currentWorld),
+        market.reconcilePurchases(user.uid, currentWorld),
+      ]);
+      const messages: string[] = [];
+      if (sales.settled > 0) messages.push(`지분 판매 대금 ${moneyShort(sales.total)}원을 자동 정산했습니다.`);
+      if (purchases.refunded > 0) messages.push(`취소된 인수 ${purchases.refunded}건의 대금을 돌려받았습니다.`);
+      if (purchases.completed > 0) messages.push(`정산 완료된 인수 ${purchases.completed}건을 확인했습니다.`);
+      if (messages.length > 0) {
+        useGameStore.setState((state) => ({ tick: state.tick + 1 }));
+        showToast(messages.join(' '), 'success');
+        void store.saveSlot('autosave', true);
+      }
+      if (sales.error) setPanelError(sales.error);
+    } catch (reason) {
+      setPanelError(reason instanceof Error ? reason.message : '자동 정산에 실패했습니다.');
+    }
+    await refresh();
+  }, [user, refresh, showToast]);
+
   useEffect(() => {
     if (configured) void verify();
   }, [configured, verify]);
 
   useEffect(() => {
-    if (signedIn) void refresh();
+    if (signedIn) void settleAndRefresh();
     else {
       setListings([]);
       setOffers([]);
     }
-  }, [signedIn, refresh]);
+    // The effect runs when the session changes, not on every game tick.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [signedIn, user?.uid]);
 
   async function publish() {
     if (!user) return;
@@ -91,12 +122,17 @@ export default function GlobalMarketPanel() {
 
   async function buy(listing: MarketListing) {
     if (!user) return;
+    if (company.cash < listing.askingPrice) {
+      showToast('인수 자금이 부족합니다.', 'error');
+      return;
+    }
     setBusy(listing.ownerUid);
     try {
       const market = await import('../../services/globalMarket');
       const result = await market.createStakeOffer(listing, { uid: user.uid, name: user.name });
       if (!result.ok) {
         showToast(result.error ?? '지분 인수에 실패했습니다.', 'error');
+        await refresh();
         return;
       }
       act((current) =>
@@ -112,31 +148,26 @@ export default function GlobalMarketPanel() {
           monthlyDividend: dividendPreview(listing, listing.stakePercent),
         }),
       );
+      showToast('인수 대금을 냈습니다. 판매자가 접속하면 자동으로 정산되고, 그전에는 취소하고 환불받을 수 있습니다.', 'success');
       await refresh();
     } finally {
       setBusy(null);
     }
   }
 
-  async function settle(offer: MarketOffer) {
+  async function cancelPurchase(sellerUid: string, name: string) {
     if (!user) return;
-    setBusy(offer.buyerUid);
+    setBusy(sellerUid);
     try {
       const market = await import('../../services/globalMarket');
-      const marked = await market.markOfferSettled(user.uid, offer);
-      if (!marked.ok) {
-        showToast(marked.error ?? '정산하지 못했습니다.', 'error');
+      const result = await market.cancelStakeOffer(sellerUid, user.uid);
+      if (!result.ok) {
+        showToast(result.error ?? '취소하지 못했습니다. 이미 정산되었는지 새로고침하세요.', 'error');
+        await refresh();
         return;
       }
-      act((current) =>
-        applySaleSettlement(current, {
-          buyerName: offer.buyerName,
-          companyName: offer.companyName || company.name,
-          price: offer.price,
-          stakePercent: offer.stakePercent,
-        }),
-      );
-      await market.reduceRemainingStake(user.uid, offer.stakePercent);
+      act((current) => refundStakePurchase(current, sellerUid));
+      showToast(`${name} 인수를 취소하고 대금을 돌려받았습니다.`, 'info');
       await refresh();
     } finally {
       setBusy(null);
@@ -154,6 +185,8 @@ export default function GlobalMarketPanel() {
     );
   }
 
+  const settled = offers.filter((offer) => offer.status === 'settled').slice(0, 3);
+
   return (
     <Panel
       title="글로벌 인수 시장"
@@ -162,7 +195,7 @@ export default function GlobalMarketPanel() {
         <>
           <Badge tone={signedIn ? 'positive' : 'muted'}>{signedIn ? '연결됨' : '로그인 필요'}</Badge>
           {signedIn && (
-            <Button size="sm" variant="ghost" disabled={loading} onClick={() => void refresh()}>
+            <Button size="sm" variant="ghost" disabled={loading} onClick={() => void settleAndRefresh()}>
               {loading ? '새로고침 중…' : '새로고침'}
             </Button>
           )}
@@ -189,7 +222,8 @@ export default function GlobalMarketPanel() {
           <div className="rounded-lg border border-white/5 bg-white/[0.02] p-3">
             <div className="text-xs font-medium text-slate-200">내 기업 매물 공개</div>
             <p className="mt-1 text-[11px] leading-relaxed text-slate-500">
-              공개한 지분은 다른 플레이어가 살 수 있습니다. 판매 대금은 상대가 결제한 뒤 내가 정산할 때 현금으로 들어옵니다.
+              공개한 지분은 다른 플레이어가 살 수 있습니다. 상대가 접속하는 순간 판매 대금이 자동으로 정산됩니다. 정산 전에는 구매자가
+              취소하고 환불받을 수 있습니다.
             </p>
             <div className="mt-2 flex flex-wrap items-center gap-2">
               {STAKE_OPTIONS.map((option) => (
@@ -203,9 +237,7 @@ export default function GlobalMarketPanel() {
                   {option}%
                 </button>
               ))}
-              <span className="text-[11px] text-slate-500">
-                예상 가격 {moneyShort(stakePriceOf(valuationOf(company, world), stake))}원
-              </span>
+              <span className="text-[11px] text-slate-500">예상 가격 {moneyShort(stakePriceOf(valuationOf(company, world), stake))}원</span>
               <div className="ml-auto flex gap-1">
                 <Button size="sm" variant="secondary" disabled={busy === 'publish'} onClick={() => void publish()}>
                   {busy === 'publish' ? '공개 중…' : '공개 / 갱신'}
@@ -217,26 +249,43 @@ export default function GlobalMarketPanel() {
             </div>
           </div>
 
-          {offers.filter((offer) => offer.status === 'pending').length > 0 && (
+          {pending.length > 0 && (
             <div className="space-y-2">
-              <div className="text-xs font-medium text-slate-200">받은 인수 제안</div>
-              {offers
-                .filter((offer) => offer.status === 'pending')
-                .map((offer) => (
-                  <div key={offer.buyerUid} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-500/20 bg-amber-500/[0.04] p-3">
-                    <div>
-                      <div className="text-xs font-medium text-slate-200">
-                        {offer.buyerName} · 지분 {offer.stakePercent}%
-                      </div>
-                      <div className="text-[10px] text-slate-500">
-                        {moneyShort(offer.price)}원 · {new Date(offer.createdAt).toLocaleString('ko-KR')}
-                      </div>
+              <div className="text-xs font-medium text-slate-200">인수 진행 중</div>
+              {pending.map((item) => (
+                <div key={item.sellerUid} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-500/20 bg-amber-500/[0.04] p-3">
+                  <div>
+                    <div className="text-xs font-medium text-slate-200">
+                      {item.companyName} 지분 {item.stakePercent}%
                     </div>
-                    <ConfirmButton size="sm" variant="primary" confirmLabel="정산 확인" disabled={busy === offer.buyerUid} onConfirm={() => void settle(offer)}>
-                      판매 대금 받기
-                    </ConfirmButton>
+                    <div className="text-[10px] text-slate-500">
+                      {moneyShort(item.price)}원 · 월 배당 {moneyShort(item.monthlyDividend)}원 · {item.sellerName}
+                    </div>
                   </div>
-                ))}
+                  <div className="flex items-center gap-1">
+                    <Button size="sm" variant="secondary" disabled={busy === item.sellerUid} onClick={() => void cancelPurchase(item.sellerUid, item.companyName)}>
+                      {busy === item.sellerUid ? '취소 중…' : '취소·환불'}
+                    </Button>
+                  </div>
+                </div>
+              ))}
+              <InfoNote tone="muted">
+                판매자가 아직 접속하지 않아도 언제든 취소할 수 있습니다. 취소하면 대금이 돌아오고, 이미 받은 배당은 차감됩니다.
+              </InfoNote>
+            </div>
+          )}
+
+          {settled.length > 0 && (
+            <div className="space-y-1.5">
+              <div className="text-xs font-medium text-slate-200">최근 판매 정산</div>
+              {settled.map((offer) => (
+                <div key={offer.buyerUid} className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-white/5 bg-white/[0.02] px-2.5 py-1.5 text-[11px]">
+                  <span className="text-slate-300">
+                    {offer.buyerName} · 지분 {offer.stakePercent}%
+                  </span>
+                  <span className="text-emerald-300">+{moneyShort(offer.price)}원 정산</span>
+                </div>
+              ))}
             </div>
           )}
 
@@ -316,8 +365,8 @@ export default function GlobalMarketPanel() {
           {panelError && <InfoNote tone="negative">{panelError}</InfoNote>}
           <KeyValue label="공개 범위" value="기업 요약만 공개 · 세이브 데이터는 공개하지 않음" />
           <InfoNote tone="muted">
-            이 시장은 비동기로 동작합니다. 매수한 지분의 배당은 매수 시점 실적을 기준으로 10년간 지급되고, 판매자는 정산 버튼을
-            눌러야 대금을 받습니다. 상대방의 세이브를 직접 바꾸지는 않습니다.
+            판매자가 게임에 접속하거나 이 화면을 열면 대금이 자동으로 정산됩니다. 구매자는 정산 전까지 취소하고 환불받을 수 있습니다.
+            매수한 지분의 배당은 매수 시점 실적을 기준으로 10년간 지급됩니다. 상대방의 세이브를 직접 바꾸지는 않습니다.
           </InfoNote>
         </div>
       )}

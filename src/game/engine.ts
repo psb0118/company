@@ -232,6 +232,7 @@ export function reconcileWorld(world: WorldState): WorldState {
   world.effects = world.effects ?? [];
   world.news = world.news ?? [];
   world.holdings = world.holdings ?? [];
+  world.pendingPurchases = world.pendingPurchases ?? [];
   world.settings = world.settings ?? {
     autoSaveEnabled: true,
     autoSaveEveryDays: 10,
