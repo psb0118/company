@@ -14,6 +14,7 @@
     "build:electron": "tsc -p tsconfig.electron.json",
     "build": "npm run typecheck && npm run build:renderer && npm run build:electron",
     "test": "vitest run",
+    "test:emulator": "cross-env FIREBASE_EMULATOR=1 vitest run tests/emulator.test.ts",
     "smoke:ui": "node scripts/ui-smoke.mjs",
     "dist:win": "npm run build && electron-builder --win --publish never --config electron-builder.yml",
     "dist:portable": "npm run build && electron-builder --win portable --publish never --config electron-builder.yml",

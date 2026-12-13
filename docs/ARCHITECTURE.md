@@ -247,6 +247,26 @@ Firebase 웹 설정 값은 공개되어도 되는 값입니다. 보안은 Firest
 - 구매자는 대기 중인 제안을 언제든 취소할 수 있습니다. Firestore 규칙이 `pending` 상태의 구매자 삭제만 허용하고, 취소하면 대금을 돌려받습니다. 이미 받은 배당은 환불에서 뺍니다.
 - 상대방의 세이브를 직접 수정하는 서버는 없습니다. 거래는 비동기이며, 판매자가 접속하면 자동으로 완결됩니다.
 
+### 에뮬레이터로 거래 흐름 검증
+
+실제 Firebase 프로젝트 없이 지분 인수, 취소, 자동 환불을 실행할 수 있습니다. Java 17 이상이 필요합니다.
+
+1. 터미널 1에서 에뮬레이터를 켭니다.
+
+```
+npx -y firebase-tools@13.35.1 emulators:start --only auth,firestore --project demo-corporate --config firebase.emulator.json
+```
+
+2. 터미널 2에서 검사를 실행합니다.
+
+```
+npm run test:emulator
+```
+
+이 검사는 Auth·Firestore 에뮬레이터에 두 사용자를 만들고 실제 거래를 실행합니다. 확인 항목은 지분 공개와 인수 제안, 판매자 접속 시 자동 정산과 중복 지급 방지, 구매자 취소 환불, 제안이 없는 인수 기록의 자동 환불, 보안 규칙의 차단입니다. `tests/emulator.test.ts`는 `FIREBASE_EMULATOR=1`이 없으면 자동으로 건너뜁니다. 그래서 `npm test`는 에뮬레이터 없이도 통과합니다.
+
+에뮬레이터가 없는 환경에서는 같은 판단을 순수 함수 테스트로 확인합니다(`tests/stakePurchase.test.ts`, `tests/purchaseReconcile.test.ts`).
+
 ### 배포 시 주의
 
 - `npm run build:pages`는 `public/firebase-config.js`를 `site/`로 복사하고 `index.html`이 `./site/firebase-config.js`를 불러오게 합니다. CI 번들 검사는 값과 무관하게 통과합니다.
