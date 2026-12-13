@@ -9,6 +9,7 @@ import {
   resolvePendingPurchase,
   stakePriceOf,
 } from '../src/game/holdings';
+import { createSaveDocument, validateSaveDocument } from '../src/game/schemas';
 import type { WorldState } from '../src/types/game';
 
 function newWorld(): WorldState {
@@ -126,6 +127,27 @@ describe('stake market helpers', () => {
     expect(world.holdings?.[0].paymentsLeft).toBe(119);
     const second = payHoldingDividends(world);
     expect(second.total).toBe(0);
+  });
+
+  it('keeps the payment, holding and pending purchase in the save file', () => {
+    const world = newWorld();
+    const company = player(world);
+    const before = company.cash;
+    applyStakePurchase(world, purchase);
+    const document = createSaveDocument(
+      'autosave',
+      world,
+      { companyName: company.name, day: world.clock.day, cash: Math.round(company.cash), netWorth: 0 },
+      '테스트',
+    );
+    const result = validateSaveDocument(JSON.parse(JSON.stringify(document)) as unknown);
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    const loadedCompany = result.world.companies.find((item) => item.isPlayer);
+    expect(loadedCompany?.cash).toBe(before - purchase.price);
+    expect(loadedCompany?.ledger.some((entry) => entry.category === 'acquisition')).toBe(true);
+    expect(result.world.holdings).toHaveLength(1);
+    expect(result.world.pendingPurchases).toHaveLength(1);
   });
 
   it('credits a settled sale to the seller', () => {

@@ -34,6 +34,8 @@ interface GameStore {
   startGame: (config: FoundingConfig) => void;
   loadSlot: (slot: string) => Promise<boolean>;
   saveSlot: (slot: SaveSlotId, silent?: boolean) => Promise<boolean>;
+  /** Saves right after a trade, waiting for any save that is already running. */
+  flushSave: () => Promise<boolean>;
   deleteSlot: (slot: string) => Promise<void>;
   refreshSlots: () => Promise<void>;
   act: (action: (world: WorldState) => ActionResult) => void;
@@ -122,6 +124,16 @@ export const useGameStore = create<GameStore>((set, get) => ({
       get().showToast(result.error ?? '저장에 실패했습니다.', 'error');
     }
     return result.ok;
+  },
+
+  flushSave: async () => {
+    for (let attempt = 0; attempt < 10 && get().saving; attempt += 1) {
+      await new Promise((resolve) => setTimeout(resolve, 150));
+    }
+    if (await get().saveSlot('autosave', true)) return true;
+    // One retry covers a save that started between the wait and the call.
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    return get().saveSlot('autosave', true);
   },
 
   deleteSlot: async (slot) => {

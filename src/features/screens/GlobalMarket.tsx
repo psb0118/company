@@ -70,8 +70,8 @@ export default function GlobalMarketPanel() {
       if (purchases.completed > 0) messages.push(`정산 완료된 인수 ${purchases.completed}건을 확인했습니다.`);
       if (messages.length > 0) {
         useGameStore.setState((state) => ({ tick: state.tick + 1 }));
-        showToast(messages.join(' '), 'success');
-        void store.saveSlot('autosave', true);
+        const saved = await store.flushSave();
+        showToast(saved ? messages.join(' ') : `${messages.join(' ')} 자동 저장에 실패했습니다. 직접 저장하세요.`, saved ? 'success' : 'error');
       }
       if (sales.error) setPanelError(sales.error);
     } catch (reason) {
@@ -148,7 +148,13 @@ export default function GlobalMarketPanel() {
           monthlyDividend: dividendPreview(listing, listing.stakePercent),
         }),
       );
-      showToast('인수 대금을 냈습니다. 판매자가 접속하면 자동으로 정산되고, 그전에는 취소하고 환불받을 수 있습니다.', 'success');
+      const saved = await useGameStore.getState().flushSave();
+      showToast(
+        saved
+          ? '인수 대금을 냈습니다. 판매자가 접속하면 자동으로 정산되고, 그전에는 취소하고 환불받을 수 있습니다.'
+          : '인수는 등록되었지만 자동 저장에 실패했습니다. 직접 저장하세요.',
+        saved ? 'success' : 'error',
+      );
       await refresh();
     } finally {
       setBusy(null);
@@ -167,7 +173,11 @@ export default function GlobalMarketPanel() {
         return;
       }
       act((current) => refundStakePurchase(current, sellerUid));
-      showToast(`${name} 인수를 취소하고 대금을 돌려받았습니다.`, 'info');
+      const saved = await useGameStore.getState().flushSave();
+      showToast(
+        saved ? `${name} 인수를 취소하고 대금을 돌려받았습니다.` : `${name} 인수를 취소했지만 자동 저장에 실패했습니다. 직접 저장하세요.`,
+        saved ? 'info' : 'error',
+      );
       await refresh();
     } finally {
       setBusy(null);

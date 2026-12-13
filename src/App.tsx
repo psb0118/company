@@ -131,8 +131,10 @@ function useMarketAutoSettle(): void {
         if (purchases.refunded > 0) messages.push(`취소된 인수 ${purchases.refunded}건의 대금을 돌려받았습니다.`);
         if (messages.length === 0) return;
         useGameStore.setState((state) => ({ tick: state.tick + 1 }));
-        useGameStore.getState().showToast(messages.join(' '), 'success');
-        void useGameStore.getState().saveSlot('autosave', true);
+        const saved = await useGameStore.getState().flushSave();
+        useGameStore
+          .getState()
+          .showToast(saved ? messages.join(' ') : `${messages.join(' ')} 자동 저장에 실패했습니다. 직접 저장하세요.`, saved ? 'success' : 'error');
       } catch {
         // Offline or missing Firestore: nothing is lost, the next open retries.
       }
