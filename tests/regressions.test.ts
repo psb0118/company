@@ -188,10 +188,11 @@ describe('inventory cost basis regression', () => {
     product.inventoryUnits = 12;
     delete product.inventoryCostBasis;
     reconcileWorld(world);
-    expect(product.inventoryCostBasis).toBeGreaterThan(0);
-    const migrated = product.inventoryCostBasis;
+    const migratedProduct = player.products.find((item) => item.id === product.id);
+    expect(migratedProduct?.inventoryCostBasis).toBeGreaterThan(0);
+    const migrated = migratedProduct?.inventoryCostBasis;
     reconcileWorld(world);
-    expect(product.inventoryCostBasis).toBe(migrated);
+    expect(player.products.find((item) => item.id === product.id)?.inventoryCostBasis).toBe(migrated);
   });
 });
 
