@@ -68,6 +68,10 @@ export function produceForCompany(company: Company, world: WorldState): void {
     cashBudget -= cost;
     product.productionUnits = units;
     product.inventoryUnits += units;
+    const previousInventoryCost = Number.isFinite(product.inventoryCostBasis)
+      ? Math.max(0, product.inventoryCostBasis ?? 0)
+      : Math.max(0, product.inventoryUnits - units) * unitCost;
+    product.inventoryCostBasis = previousInventoryCost + cost;
     company.currentMonth.unitsProduced += units;
     addCash(company, -cost, 'cogs', `${product.name} 생산 원가`, world.clock.day);
   }
@@ -88,19 +92,25 @@ export function sellProducts(company: Company, world: WorldState): SalesResult {
   for (const product of activeProducts(company)) {
     const unitCost = productUnitCost(company, product, world);
     const available = Math.max(0, product.inventoryUnits);
+    const inventoryCostBasis = Number.isFinite(product.inventoryCostBasis)
+      ? Math.max(0, product.inventoryCostBasis ?? 0)
+      : available * unitCost;
+    const averageInventoryCost = available > 0 ? inventoryCostBasis / available : unitCost;
     const demand = Math.max(0, product.dailyDemand);
     const sold = Math.min(available, demand);
     const lost = Math.max(0, demand - sold);
 
+    const soldCost = Math.min(inventoryCostBasis, sold * averageInventoryCost);
     product.inventoryUnits = available - sold;
+    product.inventoryCostBasis = Math.max(0, inventoryCostBasis - soldCost);
     product.soldUnits += sold;
     product.lostUnits = lost;
     if (sold > 0) {
       const saleRevenue = sold * product.price;
       product.revenueTotal += saleRevenue;
-      product.costTotal += sold * unitCost;
+      product.costTotal += soldCost;
       company.currentMonth.revenue += saleRevenue;
-      company.currentMonth.cogs += sold * unitCost;
+      company.currentMonth.cogs += soldCost;
       company.currentMonth.unitsSold += sold;
       addCash(company, saleRevenue, 'revenue', `${product.name} 판매`, world.clock.day);
       revenue += saleRevenue;

@@ -15,7 +15,7 @@ import { COMPANY_COLORS, randomCity, randomPersonName, randomProductName } from 
 import { initializeEconomy } from './economy';
 import { makeEmployee } from './employees';
 import { createProduct } from './research';
-import { addCash, creditRatingOf } from './finance';
+import { addCash, creditRatingOf, productUnitCost } from './finance';
 import { recomputeMarket } from './market';
 import { allocatePosition } from './city';
 import { clamp, makeId, mulberry32, monthLabel } from './rng';
@@ -221,6 +221,7 @@ export function createNewGame(config: FoundingConfig): WorldState {
     techLevel: 26,
   });
   flagship.inventoryUnits = 180;
+  flagship.inventoryCostBasis = flagship.inventoryUnits * productUnitCost(player, flagship, world);
   flagship.productionShare = 1;
   player.products.push(flagship);
   player.lastMonthlyRevenue = 0;
@@ -345,6 +346,7 @@ export function createNewGame(config: FoundingConfig): WorldState {
       });
       product.brand = ai.brand * (0.8 + rand() * 0.3);
       product.inventoryUnits = Math.round(product.dailyDemand || 200);
+      product.inventoryCostBasis = product.inventoryUnits * productUnitCost(ai, product, world);
       product.productionShare = 1 / productCount;
       ai.products.push(product);
     }

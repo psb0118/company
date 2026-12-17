@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 concurrency:
   group: pages-check-${{ github.ref }}
@@ -34,6 +34,36 @@ jobs:
 
       - name: Build the Pages bundle
         run: npm run build:pages
+
+      - name: Refresh Pages bundle on main
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        run: |
+          if [ -n "$(git status --porcelain -- index.html site)" ]; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add index.html site
+            git commit -m "chore: refresh Pages bundle [skip ci]"
+            git push origin HEAD:main
+          fi
+
+      - name: Refresh Pages bundle on the pull request branch
+        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+        env:
+          PR_BRANCH: ${{ github.event.pull_request.head.ref }}
+          BASE_BRANCH: ${{ github.event.pull_request.base.ref }}
+        run: |
+          git fetch origin "$PR_BRANCH"
+          git checkout --detach FETCH_HEAD
+          git fetch origin "$BASE_BRANCH"
+          git merge --no-edit FETCH_HEAD
+          npm run build:pages
+          if [ -n "$(git status --porcelain -- index.html site)" ]; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add index.html site
+            git commit -m "chore: refresh Pages bundle"
+            git push origin "HEAD:refs/heads/$PR_BRANCH"
+          fi
 
       - name: Fail when the committed bundle is stale
         run: |

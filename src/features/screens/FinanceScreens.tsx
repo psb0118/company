@@ -14,6 +14,7 @@ import {
   repayLoanAction,
 } from '../../game/actions';
 import {
+  annualInterest,
   borrowingLimit,
   equityValue,
   fixedAssetsValue,
@@ -22,6 +23,7 @@ import {
   monthlyBurden,
   sharePriceOf,
   totalAssets,
+  totalLiabilities,
   valuationOf,
 } from '../../game/finance';
 import { companyRelativeShare } from '../../game/market';
@@ -144,6 +146,8 @@ export function FinanceScreen() {
       };
 
   const assets = totalAssets(company, world);
+  const liabilities = totalLiabilities(company);
+  const currentAnnualInterest = annualInterest(company, world);
   const inventory = inventoryValue(company, world);
   const fixed = fixedAssetsValue(company);
   const equity = equityValue(company, world);
@@ -154,7 +158,7 @@ export function FinanceScreen() {
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
         <Stat label="현금" value={`${moneyShort(company.cash)}원`} hint={`월 지출 ${moneyShort(monthlyBurden(company, world))}원`} tone={company.cash < 0 ? 'negative' : 'default'} />
         <Stat label="총자산" value={`${moneyShort(assets)}원`} hint={`재고 ${moneyShort(inventory)} · 시설 ${moneyShort(fixed)}`} />
-        <Stat label="부채 / 자본" value={`${moneyShort(company.debt)} / ${moneyShort(equity)}`} hint={`부채비율 ${equity > 0 ? ((company.debt / equity) * 100).toFixed(0) : '—'}%`} tone={company.debt > equity ? 'warning' : 'default'} />
+        <Stat label="부채 / 자본" value={`${moneyShort(liabilities)} / ${moneyShort(equity)}`} hint={`부채비율 ${equity > 0 ? ((liabilities / equity) * 100).toFixed(0) : '—'}%`} tone={liabilities > equity ? 'warning' : 'default'} />
         <Stat label="기업가치" value={`${moneyShort(valuation)}원`} hint={`신용 ${company.creditRating} · 주가 ${Math.round(sharePriceOf(company, world)).toLocaleString()}원`} tone="accent" />
       </div>
 
@@ -223,27 +227,28 @@ export function FinanceScreen() {
         <div className="grid gap-4 xl:grid-cols-2">
           <Panel title="재무상태표" subtitle={last ? `${last.label} 기준` : '현재 기준'}>
             <div className="mb-1 text-[10px] font-semibold uppercase tracking-wider text-slate-500">자산</div>
-            <Line label="현금" value={company.cash} />
+            <Line label="현금" value={Math.max(0, company.cash)} />
             <Line label="재고자산" value={inventory} />
             <Line label="유형자산 (시설)" value={fixed} />
             <Line label="자산 총계" value={assets} strong border />
             <div className="mb-1 mt-4 text-[10px] font-semibold uppercase tracking-wider text-slate-500">부채와 자본</div>
             <Line label="차입금" value={company.debt} />
-            <Line label="부채 총계" value={company.debt} strong border />
+            <Line label="마이너스 현금(당좌차월)" value={Math.max(0, -company.cash)} />
+            <Line label="부채 총계" value={liabilities} strong border />
             <Line label="자본 총계" value={equity} strong />
-            <Line label="부채 + 자본" value={company.debt + equity} strong border />
+            <Line label="부채 + 자본" value={liabilities + equity} strong border />
             <InfoNote tone="muted">
-              자산은 현금, 재고, 시설 장부가액의 합입니다. 자본은 자산에서 부채를 뺀 값으로, 별도 조정 없이 항상 일치합니다.
+              현금이 음수이면 당좌차월을 부채로 계산합니다. 자산은 양수 현금, 재고, 시설 장부가액의 합이며 자산 = 부채 + 자본이 일치합니다.
             </InfoNote>
           </Panel>
           <Panel title="신용과 부채" subtitle="재무 건전성이 조달 비용을 결정합니다.">
             <div className="grid grid-cols-2 gap-x-4">
               <KeyValue label="신용등급" value={company.creditRating} tone={company.creditRating === 'D' ? 'negative' : 'positive'} />
-              <KeyValue label="대출 금리" value={`${(rate * 100).toFixed(2)}%`} />
+              <KeyValue label="신규 대출 금리" value={`${(rate * 100).toFixed(2)}%`} />
               <KeyValue label="대출 한도" value={`${moneyShort(limit)}원`} />
               <KeyValue label="총 차입금" value={`${moneyShort(company.debt)}원`} />
-              <KeyValue label="연간 이자" value={`${moneyShort(company.debt * rate)}원`} />
-              <KeyValue label="부채비율" value={`${equity > 0 ? ((company.debt / equity) * 100).toFixed(0) : '—'}%`} />
+              <KeyValue label="기존 대출 연간 이자" value={`${moneyShort(currentAnnualInterest)}원`} />
+              <KeyValue label="부채비율" value={`${equity > 0 ? ((liabilities / equity) * 100).toFixed(0) : '—'}%`} />
             </div>
             <div className="mt-3 flex flex-wrap gap-2">
               {company.loans.map((loan) => (

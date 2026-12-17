@@ -176,6 +176,74 @@ describe('company simulation', () => {
     expect(player.loans.length).toBe(1);
   });
 
+  it('keeps the autonomous economy coherent for ten simulated years', () => {
+    const world = createNewGame(makeConfig({ initialCapital: 100_000_000_000 }));
+    // Fix the simulation RNG after world generation so this long-run scenario is repeatable.
+    world.rngState = 0x51a7c0de;
+    const player = playerOf(world);
+    addCash(player, 1_000_000_000_000_000, 'equity', '장기 시뮬레이션 완충 자금', world.clock.day);
+    const initialCompanyCount = world.companies.length;
+    const aiAtStart = world.companies.filter((company) => !company.isPlayer && !company.bankrupt);
+    aiAtStart.forEach((company, index) => {
+      if (company.ai) company.ai.nextDecisionDay = 1 + index * 3;
+    });
+
+    const engine = new GameEngine(world);
+    engine.stepDays(360 * 10);
+
+    expect(world.clock.day).toBe(3600);
+    expect(player.annual).toHaveLength(10);
+    const activeAI = world.companies.filter((company) => !company.isPlayer && !company.bankrupt);
+    expect(activeAI.length).toBeGreaterThan(0);
+    expect(activeAI.length).toBeLessThanOrEqual(12);
+    expect(world.companies.length).toBeGreaterThan(initialCompanyCount);
+
+    for (const company of world.companies) {
+      expect(Number.isFinite(company.cash)).toBe(true);
+      expect(Number.isFinite(company.debt)).toBe(true);
+      expect(Number.isFinite(company.brand)).toBe(true);
+      expect(company.employees.length).toBeGreaterThanOrEqual(0);
+      for (const product of company.products) {
+        expect(Number.isFinite(product.price)).toBe(true);
+        expect(Number.isFinite(product.inventoryUnits)).toBe(true);
+        expect(product.inventoryUnits).toBeGreaterThanOrEqual(0);
+      }
+    }
+
+    for (const snapshot of Object.values(world.market)) {
+      const trackedShare = snapshot.entries.reduce((total, entry) => total + entry.share, 0);
+      const concentration = snapshot.entries.reduce((total, entry) => total + entry.share ** 2, 0);
+      const companyIds = snapshot.entries.map((entry) => entry.companyId);
+      expect(Number.isFinite(trackedShare)).toBe(true);
+      expect(trackedShare).toBeGreaterThanOrEqual(0);
+      expect(trackedShare).toBeLessThanOrEqual(1.000001);
+      expect(trackedShare).toBeCloseTo(snapshot.totalShareTracked, 8);
+      expect(new Set(companyIds).size).toBe(companyIds.length);
+      expect(snapshot.entries.every((entry, index) => index === 0 || snapshot.entries[index - 1].share >= entry.share)).toBe(true);
+      expect(Number.isFinite(concentration)).toBe(true);
+      expect(concentration).toBeGreaterThanOrEqual(0);
+      expect(concentration).toBeLessThanOrEqual(trackedShare ** 2 + 1e-8);
+
+      for (const entry of snapshot.entries) {
+        const company = world.companies.find((item) => item.id === entry.companyId);
+        expect(company).toBeTruthy();
+        expect(company?.bankrupt).toBe(false);
+        const productShare = company?.products
+          .filter((product) => product.industry === snapshot.industry && product.status === 'active')
+          .reduce((total, product) => total + product.marketShare, 0) ?? 0;
+        expect(productShare).toBeCloseTo(entry.share, 8);
+      }
+    }
+
+    for (const company of world.companies.filter((item) => item.bankrupt)) {
+      expect(company.bankruptDay).not.toBeNull();
+      expect(company.cash).toBe(0);
+      expect(company.debt).toBe(0);
+      expect(company.employees).toHaveLength(0);
+      expect(company.products).toHaveLength(0);
+    }
+  });
+
   it('runs five years without invalid numbers', () => {
     const world = createNewGame(makeConfig({ initialCapital: 100_000_000_000 }));
     const engine = new GameEngine(world);

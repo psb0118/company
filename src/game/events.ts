@@ -38,7 +38,7 @@ const ECONOMY_EVENTS: EventDefinition[] = [
         demandMultiplier: 0.97,
         costMultiplier: 1,
         productionMultiplier: 1,
-        interestDelta: 0.3,
+        interestDelta: 0.003,
       });
     },
   },
@@ -57,7 +57,7 @@ const ECONOMY_EVENTS: EventDefinition[] = [
         demandMultiplier: 1.04,
         costMultiplier: 1,
         productionMultiplier: 1,
-        interestDelta: -0.2,
+        interestDelta: -0.002,
       });
     },
   },

@@ -85,7 +85,11 @@ export function productUnitCost(company: Company, product: { baseCost: number; i
 
 export function inventoryValue(company: Company, world: WorldState): number {
   return company.products.reduce((total, product) => {
-    return total + Math.max(0, product.inventoryUnits) * productUnitCost(company, product, world);
+    const fallbackValue = Math.max(0, product.inventoryUnits) * productUnitCost(company, product, world);
+    const carryingValue = Number.isFinite(product.inventoryCostBasis)
+      ? Math.max(0, product.inventoryCostBasis ?? 0)
+      : fallbackValue;
+    return total + carryingValue;
   }, 0);
 }
 
@@ -111,25 +115,35 @@ export function totalAssets(company: Company, world: WorldState): number {
 }
 
 export function totalLiabilities(company: Company): number {
-  return company.debt;
+  // Negative cash is an overdraft liability, not an asset with a zero value.
+  return Math.max(0, company.debt) + Math.max(0, -company.cash);
 }
 
 export function equityValue(company: Company, world: WorldState): number {
   return totalAssets(company, world) - totalLiabilities(company);
 }
 
-export function annualInterest(company: Company): number {
-  return company.loans.reduce((total, loan) => total + loan.balance * loan.rateAnnual, 0);
+export function annualInterest(company: Company, world?: WorldState): number {
+  const effectInterestDelta = world
+    ? world.effects
+        .filter((effect) => !effect.companyId || effect.companyId === company.id)
+        .reduce((total, effect) => total + effect.interestDelta, 0)
+    : 0;
+  return company.loans.reduce(
+    (total, loan) => total + loan.balance * Math.max(0, loan.rateAnnual + effectInterestDelta),
+    0,
+  );
 }
 
 export function creditRatingOf(company: Company, world: WorldState): CreditRating {
   if (company.bankrupt) return 'D';
   const equity = Math.max(1, equityValue(company, world));
   const scale = Math.max(equity, valuationOf(company, world) * 0.35);
-  const debtRatio = company.debt / equity;
+  const debtRatio = totalLiabilities(company) / equity;
   const recent = company.monthly.slice(-12);
   const income = recent.length > 0 ? sum(recent.map((record) => record.netIncome)) : company.lastMonthlyNetIncome * 12;
-  const coverage = annualInterest(company) > 0 ? income / annualInterest(company) : income > 0 ? 6 : 0;
+  const currentAnnualInterest = annualInterest(company, world);
+  const coverage = currentAnnualInterest > 0 ? income / currentAnnualInterest : income > 0 ? 6 : 0;
   let score = 0;
   if (debtRatio < 0.08) score += 3;
   else if (debtRatio < 0.25) score += 2;
@@ -174,16 +188,18 @@ export function borrowingLimit(company: Company, world: WorldState): number {
   if (company.bankrupt) return 0;
   const terms = ratingTerms(company.creditRating);
   const equity = Math.max(0, equityValue(company, world));
-  return Math.max(0, equity * terms.maxDebtRatio - company.debt);
+  return Math.max(0, equity * terms.maxDebtRatio - totalLiabilities(company));
 }
 
 export function loanInterestRate(company: Company, world: WorldState): number {
   const terms = ratingTerms(company.creditRating);
-  const inflationPremium = Math.max(0, world.economy.inflation - 2) * 0.25;
+  // Economy rates are stored as percentage points; loan rates are decimal fractions.
+  const inflationPremium = (Math.max(0, world.economy.inflation - 2) * 0.25) / 100;
+  const baseRatePremium = (world.economy.interestRate * 0.3) / 100;
   const sizeDiscount = clamp(company.debt / 5e11, 0, 0.01);
   const financeDiscount = clamp((departmentEffect(company, 'finance') - 0.7) * 0.012, 0, 0.012);
   return clamp(
-    0.028 + terms.spread + inflationPremium + world.economy.interestRate * 0.3 - sizeDiscount - financeDiscount,
+    0.028 + terms.spread + inflationPremium + baseRatePremium - sizeDiscount - financeDiscount,
     0.035,
     0.24,
   );
@@ -238,7 +254,7 @@ export function performMonthlyClose(
     operatingProfit,
     netIncome,
     cashEnd: company.cash,
-    debtEnd: company.debt,
+    debtEnd: totalLiabilities(company),
     assetsEnd: totalAssets(company, world),
     equityEnd: equityValue(company, world),
     sharePrice: sharePriceOf(company, world),
@@ -265,6 +281,9 @@ export function syncDebt(company: Company): void {
 
 export function takeLoanFor(company: Company, amount: number, world: WorldState): { ok: boolean; message: string } {
   if (company.bankrupt) return { ok: false, message: '파산한 기업은 대출을 받을 수 없습니다.' };
+  if (!Number.isFinite(amount) || amount <= 0) {
+    return { ok: false, message: '대출 금액이 올바르지 않습니다.' };
+  }
   company.creditRating = creditRatingOf(company, world);
   const limit = borrowingLimit(company, world);
   if (amount < 100_000_000) return { ok: false, message: '최소 대출 금액은 1억원입니다.' };
@@ -294,8 +313,10 @@ export function repayLoanFor(
 ): { ok: boolean; message: string } {
   const loan = company.loans.find((item) => item.id === loanId);
   if (!loan) return { ok: false, message: '대출을 찾을 수 없습니다.' };
+  if (!Number.isFinite(amount) || amount <= 0) {
+    return { ok: false, message: '상환 금액이 올바르지 않습니다.' };
+  }
   const pay = Math.min(amount, loan.balance);
-  if (pay <= 0) return { ok: false, message: '상환 금액이 올바르지 않습니다.' };
   if (company.cash < pay) return { ok: false, message: '상환할 현금이 부족합니다.' };
   addCash(company, -pay, 'repayment', '대출 상환', world.clock.day);
   loan.balance -= pay;
@@ -359,6 +380,6 @@ export function monthlyBurden(company: Company, world: WorldState): number {
   const marketing = company.marketingBudgetMonthly;
   const rnd = sum(company.research.filter((project) => !project.completed).map((project) => project.budgetMonthly));
   const upkeep = totalMonthlyUpkeep(company);
-  const interest = annualInterest(company) / 12;
+  const interest = annualInterest(company, world) / 12;
   return salaries + marketing + rnd + upkeep + interest;
 }

@@ -1,7 +1,7 @@
 import type { AnnualRecord, Company, IndustryId, WorldState } from '../types/game';
 import { DAYS_PER_MONTH, INDUSTRY_IDS } from './constants';
 import { INDUSTRIES } from './data/industries';
-import { addCash, creditRatingOf, equityValue, payrollDaily, performMonthlyClose, productUnitCost, sharePriceOf, totalAssets, totalMonthlyUpkeep } from './finance';
+import { addCash, creditRatingOf, equityValue, payrollDaily, performMonthlyClose, productUnitCost, sharePriceOf, totalAssets, totalLiabilities, totalMonthlyUpkeep } from './finance';
 import { departmentEffect, hrSatisfactionDrift, updateSatisfactionMonthly } from './employees';
 import { companyRelativeShare, recomputeMarket } from './market';
 import { produceForCompany, sellProducts, updateBrandDaily } from './production';
@@ -9,7 +9,7 @@ import { progressResearch } from './research';
 import { progressConstruction, cityDevelopmentIndex } from './city';
 import { decayEffects, maybeRunDailyEvent, maybeRunMonthlyEvent } from './events';
 import { updateEconomyDaily, updateEconomyMonthly } from './economy';
-import { runAIDecisions, declareBankruptcy } from './ai';
+import { runAIDecisions, updateAICashDistress, declareBankruptcy } from './ai';
 import { addNews } from './news';
 import { payHoldingDividends } from './holdings';
 import { clamp, monthLabel } from './rng';
@@ -41,7 +41,6 @@ export class GameEngine {
     }
     const day = (world.clock.day += 1);
 
-    decayEffects(world);
     updateEconomyDaily(world);
     this.updateIndustriesDaily(world);
 
@@ -61,6 +60,8 @@ export class GameEngine {
       sellProducts(company, world);
     }
 
+    // Existing effects apply for the full current day before their remaining duration decreases.
+    decayEffects(world);
     this.checkPlayerDistress();
 
     if (day % DAYS_PER_MONTH === 0) {
@@ -69,6 +70,12 @@ export class GameEngine {
     if (day % 360 === 0) {
       this.annualSettlement();
     }
+
+    // Track AI liquidity after all daily and month-end cash movements, including tax settlement.
+    updateAICashDistress(world);
+
+    // Competitors make independent decisions after financial statements close.
+    runAIDecisions(world);
 
     maybeRunDailyEvent(world);
 
@@ -89,9 +96,8 @@ export class GameEngine {
   private updateIndustriesDaily(world: WorldState): void {
     for (const industryId of INDUSTRY_IDS) {
       const state = world.industries[industryId];
-      const def = INDUSTRIES[industryId];
-      state.marketSize = Math.max(1e12, state.marketSize * (1 + state.growthRate / 360));
-      state.avgPrice = def.referencePrice * (1 + world.economy.inflation / 100);
+      // growthRate is an effective annual rate; convert it to an equivalent daily compound rate.
+      state.marketSize = Math.max(1e12, state.marketSize * Math.pow(1 + state.growthRate, 1 / 360));
       state.demandIndex = clamp(0.7 + world.economy.consumerConfidence / 140, 0.5, 1.4);
     }
   }
@@ -126,8 +132,10 @@ export class GameEngine {
     const effectInterestDelta = world.effects
       .filter((effect) => !effect.companyId || effect.companyId === company.id)
       .reduce((total, effect) => total + effect.interestDelta, 0);
-    const interest =
-      company.loans.reduce((total, loan) => total + (loan.balance * (loan.rateAnnual + effectInterestDelta)) / 360, 0);
+    const interest = company.loans.reduce(
+      (total, loan) => total + (loan.balance * Math.max(0, loan.rateAnnual + effectInterestDelta)) / 360,
+      0,
+    );
     if (interest > 0) {
       addCash(company, -interest, 'interest', '이자 비용', day);
       company.currentMonth.interest += interest;
@@ -147,7 +155,7 @@ export class GameEngine {
       company.lastMonthlyNetIncome = company.monthly[company.monthly.length - 1]?.netIncome ?? company.lastMonthlyNetIncome;
     }
 
-    runAIDecisions(world);
+    // AI decisions run once per simulated day in stepDay(), after settlement.
     updateEconomyMonthly(world);
     maybeRunMonthlyEvent(world);
 
@@ -210,7 +218,7 @@ export class GameEngine {
     if (player.cash < 0) player.cashNegativeDays += 1;
     else player.cashNegativeDays = 0;
     const negativeEquity = equityValue(player, this.world) < 0;
-    const insolventForLong = player.cashNegativeDays >= 90 && player.debt > totalAssets(player, this.world) * 0.9;
+    const insolventForLong = player.cashNegativeDays >= 90 && totalLiabilities(player) > totalAssets(player, this.world) * 0.9;
     const bankrupt = player.cashNegativeDays >= 120 && (negativeEquity || insolventForLong);
     if (bankrupt) {
       declareBankruptcy(player, this.world);
@@ -273,12 +281,6 @@ export function reconcileWorld(world: WorldState): WorldState {
   }
 
   for (const company of world.companies) {
-    company.products = (company.products ?? []).map((product) => ({
-      ...product,
-      dailyDemand: Number.isFinite(product.dailyDemand) ? product.dailyDemand : 0,
-      marketShare: Number.isFinite(product.marketShare) ? product.marketShare : 0,
-      relativeShare: Number.isFinite(product.relativeShare) ? product.relativeShare : 0,
-    }));
     company.employees = company.employees ?? [];
     company.facilities = company.facilities ?? [];
     company.research = company.research ?? [];
@@ -286,6 +288,15 @@ export function reconcileWorld(world: WorldState): WorldState {
     company.ledger = company.ledger ?? [];
     company.monthly = company.monthly ?? [];
     company.annual = company.annual ?? [];
+    company.products = (company.products ?? []).map((product) => ({
+      ...product,
+      dailyDemand: Number.isFinite(product.dailyDemand) ? product.dailyDemand : 0,
+      marketShare: Number.isFinite(product.marketShare) ? product.marketShare : 0,
+      relativeShare: Number.isFinite(product.relativeShare) ? product.relativeShare : 0,
+      inventoryCostBasis: Number.isFinite(product.inventoryCostBasis)
+        ? Math.max(0, product.inventoryCostBasis ?? 0)
+        : Math.max(0, product.inventoryUnits) * productUnitCost(company, product, world),
+    }));
     company.cashNegativeDays = company.cashNegativeDays ?? 0;
     company.benefitsRate = company.benefitsRate ?? 0.08;
     company.dividendPayoutRate = company.dividendPayoutRate ?? 0.1;
@@ -326,6 +337,10 @@ export function reconcileWorld(world: WorldState): WorldState {
     effect.productionMultiplier = Number.isFinite(effect.productionMultiplier) ? effect.productionMultiplier : 1;
     effect.demandMultiplier = Number.isFinite(effect.demandMultiplier) ? effect.demandMultiplier : 1;
     effect.costMultiplier = Number.isFinite(effect.costMultiplier) ? effect.costMultiplier : 1;
+    // Migrate legacy persisted rate-event deltas to decimal annual-rate units.
+    if (Number.isFinite(effect.interestDelta) && Math.abs(effect.interestDelta) > 0.05) {
+      effect.interestDelta /= 100;
+    }
   }
 
   return world;

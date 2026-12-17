@@ -1,38 +1,53 @@
-import type { Company, DepartmentId, IndustryId, WorldState } from '../types/game';
+import type { Company, DepartmentId, IndustryId, StrategyId, WorldState } from '../types/game';
 import { DEPARTMENT_META, INDUSTRY_IDS } from './constants';
 import { INDUSTRIES } from './data/industries';
-import { activeProducts, companyRelativeShare } from './market';
+import { randomCity, randomPersonName, randomProductName } from './data/names';
+import { activeProducts, companyRelativeShare, industryMarketConcentration } from './market';
 import { departmentEffect, makeEmployee, managementCapacity, payrollMonthly, totalMonthlySalary } from './employees';
 import { borrowingLimit, productUnitCost, takeLoanFor, valuationOf, valuationOf as companyValuation } from './finance';
 import { productionCapacityValue } from './production';
-import { buildFacility, facilitiesOf, facilityBuildCost, upgradeFacility } from './city';
+import { allocatePosition, buildFacility, facilitiesOf, facilityBuildCost, upgradeFacility } from './city';
 import { activeResearch, createProduct, startResearch } from './research';
 import { acquireCompany, aiAcquisition, canAcquire } from './ma';
 import { addCash } from './finance';
 import { addNews } from './news';
-import { clamp, pick, rand, randRange } from './rng';
+import { clamp, makeId, pick, rand, randRange } from './rng';
 
 const RESEARCH_TYPES = ['product', 'process', 'quality', 'cost', 'patent', 'innovation'] as const;
+const MAX_ACTIVE_AI_COMPANIES = 12;
+const AI_DECISION_BASE_DAYS = 30;
 
 function monthlyRevenue(company: Company): number {
   return activeProducts(company).reduce((total, product) => total + product.dailyDemand * product.price * 30, 0);
 }
 
-function distress(company: Company): boolean {
-  return company.cash < 0 || (company.lastMonthlyNetIncome < 0 && company.cash < monthlyRevenue(company) * 0.2);
+function aggressionOf(company: Company): number {
+  const profile = company.ai;
+  const base = clamp(profile?.aggression ?? profile?.riskAppetite ?? 0.5, 0, 1);
+  if (profile?.personality === 'aggressive') return Math.max(base, 0.72);
+  if (profile?.personality === 'cautious') return Math.min(base, 0.35);
+  if (profile?.personality === 'frugal') return Math.min(base, 0.5);
+  return base;
 }
 
 function ensureStaffing(world: WorldState, company: Company): void {
-  const wanted = Math.min(managementCapacity(company), 28 + company.facilities.length * 3);
-  if (company.employees.length < wanted && company.cash > payrollMonthly(company) * 2) {
+  const profile = company.ai;
+  if (!profile) return;
+  const strategyOffset = company.strategy === 'growth' ? 7 : company.strategy === 'cost' ? -7 : 0;
+  const wanted = Math.min(managementCapacity(company), Math.max(12, 24 + company.facilities.length * 2 + strategyOffset));
+  if (company.employees.length < wanted && company.cash > payrollMonthly(company) * 3) {
     const gaps = (Object.keys(DEPARTMENT_META) as DepartmentId[]).sort(
       (a, b) => departmentEffect(company, a) - departmentEffect(company, b),
     );
-    const department = gaps[0] ?? 'production';
-    const hireCount = company.cash > payrollMonthly(company) * 8 ? 2 : 1;
-    for (let i = 0; i < hireCount; i += 1) {
-      company.employees.push(makeEmployee(world, company, department));
-    }
+    const department = profile.preferredStrategy === 'innovation'
+      ? 'rnd'
+      : profile.preferredStrategy === 'brand'
+        ? 'marketing'
+        : profile.preferredStrategy === 'growth'
+          ? 'sales'
+          : gaps[0] ?? 'production';
+    const hireCount = company.cash > payrollMonthly(company) * 8 && aggressionOf(company) > 0.65 ? 2 : 1;
+    for (let i = 0; i < hireCount; i += 1) company.employees.push(makeEmployee(world, company, department));
   } else if (company.cash < 0 && company.employees.length > 8 && rand(world) < 0.6) {
     const layoffs = Math.max(1, Math.floor(company.employees.length * 0.08));
     const sorted = company.employees.slice().sort((a, b) => a.satisfaction - b.satisfaction);
@@ -48,18 +63,22 @@ function ensureStaffing(world: WorldState, company: Company): void {
 function adjustPrices(world: WorldState, company: Company): void {
   const profile = company.ai;
   if (!profile) return;
+  const aggression = aggressionOf(company);
   for (const product of activeProducts(company)) {
     const industry = INDUSTRIES[product.industry];
     const inventoryDays = product.inventoryUnits / Math.max(1, product.dailyDemand);
     const stockout = product.lostUnits / Math.max(1, product.dailyDemand);
     const unitCost = productUnitCost(company, product, world);
     let change = 0;
-    if (inventoryDays > 45) change -= 0.035;
-    else if (inventoryDays > 25) change -= 0.015;
-    if (stockout > 0.12 && inventoryDays < 10) change += 0.025;
-    if (profile.personality === 'aggressive') change -= 0.004;
+    if (inventoryDays > 45) change -= 0.025 + aggression * 0.02;
+    else if (inventoryDays > 25) change -= 0.01 + aggression * 0.01;
+    if (stockout > 0.12 && inventoryDays < 10) change += 0.015 + (1 - aggression) * 0.015;
+    if (company.strategy === 'growth' || profile.preferredStrategy === 'growth') change -= 0.003 + aggression * 0.004;
+    if (company.strategy === 'profit' || company.strategy === 'cost') change += 0.004;
     if (profile.personality === 'frugal') change += 0.004;
-    const minPrice = Math.max(unitCost * 1.08, industry.referencePrice * 0.62);
+    if (profile.personality === 'cautious') change += 0.002;
+    if (profile.personality === 'aggressive') change -= 0.003;
+    const minPrice = Math.max(unitCost * (1.06 + (1 - aggression) * 0.08), industry.referencePrice * 0.62);
     const maxPrice = industry.referencePrice * 1.9;
     product.price = clamp(product.price * (1 + change), minPrice, maxPrice);
   }
@@ -74,28 +93,50 @@ function adjustMarketing(world: WorldState, company: Company): void {
   if (player) {
     const playerShare = companyRelativeShare(world, player, player.industry);
     const ownShare = companyRelativeShare(world, company, company.industry);
-    if (ownShare > 0 && playerShare > ownShare * 0.55) pressure = 1.25;
+    if (ownShare > 0 && playerShare > ownShare * 0.55) pressure = 1.2;
   }
-  const rate = 0.025 + profile.riskAppetite * 0.045;
-  company.marketingBudgetMonthly = clamp(revenue * rate * pressure, 30_000_000, 25_000_000_000);
+  const strategyRate: Record<StrategyId, number> = {
+    growth: 0.045,
+    profit: 0.022,
+    innovation: 0.025,
+    brand: 0.065,
+    cost: 0.012,
+  };
+  const personalityRate = profile.personality === 'frugal'
+    ? -0.012
+    : profile.personality === 'cautious'
+      ? -0.006
+      : profile.personality === 'aggressive'
+        ? 0.012
+        : profile.personality === 'visionary'
+          ? 0.004
+          : 0;
+  const riskRate = profile.riskAppetite * 0.018 + aggressionOf(company) * 0.012;
+  const rate = clamp(strategyRate[company.strategy] + personalityRate + riskRate, 0.008, 0.09);
+  company.marketingBudgetMonthly = clamp(revenue * rate * pressure, 20_000_000, 25_000_000_000);
 }
 
 function maybeResearch(world: WorldState, company: Company): void {
   const profile = company.ai;
-  if (!profile) return;
-  if (activeResearch(company).length >= 2) return;
-  if (company.cash < 80_000_000_000) return;
-  if (rand(world) > 0.45 + profile.riskAppetite * 0.15) return;
+  if (!profile || activeResearch(company).length >= 2 || company.cash < 80_000_000_000) return;
+  const strategyBonus = company.strategy === 'innovation' || profile.preferredStrategy === 'innovation' ? 0.2 : 0;
+  const chance = clamp(0.35 + profile.riskAppetite * 0.12 + strategyBonus, 0.2, 0.72);
+  if (rand(world) > chance) return;
   let type = pick(world, RESEARCH_TYPES);
-  if (profile.personality === 'visionary') type = rand(world) < 0.55 ? 'innovation' : type;
-  if (profile.personality === 'frugal') type = rand(world) < 0.6 ? 'cost' : type;
+  if (profile.personality === 'visionary' || company.strategy === 'innovation') {
+    type = rand(world) < 0.65 ? 'innovation' : type;
+  } else if (profile.personality === 'frugal' || company.strategy === 'cost') {
+    type = rand(world) < 0.7 ? 'cost' : type;
+  } else if (company.strategy === 'brand') {
+    type = rand(world) < 0.55 ? 'quality' : type;
+  }
   const targetIndustry = profile.targetIndustry ?? company.industry;
   const industry = INDUSTRIES[targetIndustry];
   const productName = `${industry.name.slice(0, 4)} ${productNameSeed(world)}`;
   const result = startResearch(company, type, world, {
     productName,
     targetIndustry,
-    budget: 120_000_000 + profile.riskAppetite * 120_000_000,
+    budget: 100_000_000 + profile.riskAppetite * 140_000_000,
   });
   if (result.ok && company.isPlayer) addNews(world, 'company', `${company.name} R&D 착수`, result.message, 1);
 }
@@ -106,35 +147,41 @@ function productNameSeed(world: WorldState): string {
 }
 
 function maybeExpandCapacity(world: WorldState, company: Company): void {
-  if (company.cash < 10_000_000_000) return;
+  const profile = company.ai;
+  if (!profile || company.cash < 10_000_000_000) return;
   const products = activeProducts(company);
   if (products.length === 0) return;
   const demand = products.reduce((total, product) => total + product.dailyDemand * productUnitCost(company, product, world), 0);
   const capacity = productionCapacityValue(company, world);
-  const tight = capacity > 0 && demand / capacity > 0.82;
-  if (!tight) return;
+  const threshold = clamp(0.86 - aggressionOf(company) * 0.1 + (company.strategy === 'cost' ? 0.08 : 0), 0.72, 0.96);
+  if (!(capacity > 0 && demand / capacity > threshold)) return;
+  if (company.strategy === 'cost' && aggressionOf(company) < 0.65) return;
   const factoryCost = facilityBuildCost('factory');
   const factories = facilitiesOf(company, 'factory');
-  if (company.cash > factoryCost * 2.2 && factories.length < 6) {
+  const reserveMonths = company.strategy === 'growth' ? 2.2 : 3.2;
+  if (company.cash > factoryCost * reserveMonths && factories.length < 6) {
     buildFacility(company, 'factory', world);
     return;
   }
-  const upgradeTarget = factories.filter((facility) => facility.level < 5 && facility.constructionDaysLeft === 0).sort((a, b) => a.level - b.level)[0];
-  if (upgradeTarget && company.cash > factoryCost * 1.6 && rand(world) < 0.4) {
+  const upgradeTarget = factories
+    .filter((facility) => facility.level < 5 && facility.constructionDaysLeft === 0)
+    .sort((a, b) => a.level - b.level)[0];
+  if (upgradeTarget && company.cash > factoryCost * 1.6 && rand(world) < 0.25 + aggressionOf(company) * 0.25) {
     upgradeFacility(company, upgradeTarget.id, world);
   }
 }
 
 function maybeNewProduct(world: WorldState, company: Company): void {
   const profile = company.ai;
-  if (!profile) return;
-  if (activeProducts(company).length >= 4) return;
-  if (company.cash < 60_000_000_000) return;
-  if (rand(world) > 0.16) return;
+  if (!profile || activeProducts(company).length >= 4 || company.cash < 60_000_000_000) return;
+  const strategyBonus = company.strategy === 'growth' || company.strategy === 'innovation' ? 0.08 : 0;
+  const chance = clamp(0.08 + profile.riskAppetite * 0.08 + aggressionOf(company) * 0.08 + strategyBonus, 0.08, 0.32);
+  if (rand(world) > chance) return;
   let industry: IndustryId = company.industry;
-  if (profile.personality === 'visionary' && rand(world) < 0.18) {
-    industry = pick(world, INDUSTRY_IDS.filter((id: IndustryId) => id !== company.industry));
-    if (activeProducts(company).filter((product) => product.industry === industry).length > 0) return;
+  if ((profile.personality === 'visionary' || company.strategy === 'innovation') && rand(world) < 0.2) {
+    const alternatives = INDUSTRY_IDS.filter((id: IndustryId) => id !== company.industry);
+    industry = pick(world, alternatives);
+    if (activeProducts(company).some((product) => product.industry === industry)) return;
     profile.targetIndustry = industry;
   }
   const def = INDUSTRIES[industry];
@@ -151,16 +198,127 @@ function maybeNewProduct(world: WorldState, company: Company): void {
   }
 }
 
-function handleSolvency(world: WorldState, company: Company): void {
-  if (company.cash >= 0) return;
-  const limit = borrowingLimit(company, world);
-  const need = Math.abs(company.cash) + monthlyRevenue(company) * 0.3 + 5_000_000_000;
-  if (limit > 100_000_000) {
-    takeLoanFor(company, Math.min(limit, Math.max(need, 20_000_000_000)), world);
+function desiredStrategy(company: Company): StrategyId {
+  const profile = company.ai;
+  if (!profile) return company.strategy;
+  if (company.cash < 0) return 'cost';
+  if (company.lastMonthlyNetIncome < 0) return 'profit';
+  if (profile.preferredStrategy === 'growth' && company.cash < monthlyRevenue(company) * 4) return 'profit';
+  if (profile.preferredStrategy === 'innovation' && company.tech >= 55) return 'innovation';
+  if (profile.preferredStrategy === 'brand' && company.brand >= 35) return 'brand';
+  return profile.preferredStrategy;
+}
+
+function maybeChangeStrategy(world: WorldState, company: Company): void {
+  const profile = company.ai;
+  if (!profile) return;
+  const desired = desiredStrategy(company);
+  if (desired === company.strategy) {
+    profile.strategyCandidate = undefined;
+    profile.strategyCandidateSinceDay = undefined;
     return;
   }
-  if (company.cash < -5_000_000_000) {
+  if (profile.strategyCandidate !== desired) {
+    profile.strategyCandidate = desired;
+    profile.strategyCandidateSinceDay = world.clock.day;
+    return;
+  }
+  const candidateSince = profile.strategyCandidateSinceDay ?? world.clock.day;
+  const minimumHoldDays = company.strategy === 'cost' && company.cash >= 0 ? 60 : 90;
+  if (world.clock.day - candidateSince < minimumHoldDays) return;
+  company.strategy = desired;
+  profile.strategyChangedDay = world.clock.day;
+  profile.strategyCandidate = undefined;
+  profile.strategyCandidateSinceDay = undefined;
+  addNews(world, 'market', `${company.name}, 경영 전략 조정`, `장기 경영 방향을 '${desired}' 중심으로 조정했습니다.`, 1);
+}
+
+function maybeExitBusiness(world: WorldState, company: Company): void {
+  const products = activeProducts(company);
+  if (products.length <= 1) return;
+  const candidates = products.filter(
+    (product) =>
+      world.clock.day - product.launchedDay > 240 &&
+      (product.dailyDemand < 1.5 || product.relativeShare < 0.02) &&
+      product.inventoryUnits > product.dailyDemand * 30,
+  );
+  if (candidates.length === 0 || rand(world) > 0.3) return;
+  const product = candidates[0];
+  const inventoryCostBasis = Number.isFinite(product.inventoryCostBasis)
+    ? Math.max(0, product.inventoryCostBasis ?? 0)
+    : Math.max(0, product.inventoryUnits) * productUnitCost(company, product, world);
+  company.currentMonth.other += inventoryCostBasis;
+  product.status = 'discontinued';
+  product.inventoryUnits = 0;
+  product.inventoryCostBasis = 0;
+  addNews(world, 'market', `${company.name}, ${product.name} 사업 철수`, '수익성이 낮은 제품 라인을 정리했습니다.', 1);
+}
+
+function reduceCostsForCrisis(world: WorldState, company: Company, stage: number): void {
+  const profile = company.ai;
+  if (!profile) return;
+  if (stage === 1) {
+    company.marketingBudgetMonthly *= 0.65;
+    for (const project of activeResearch(company)) project.budgetMonthly *= 0.75;
+    return;
+  }
+  company.marketingBudgetMonthly = stage >= 2 ? 0 : company.marketingBudgetMonthly;
+  if (stage >= 2) {
+    company.research = company.research.filter((project) => project.completed);
+  }
+  const lastRestructureDay = profile.lastRestructureDay ?? -Infinity;
+  if (stage >= 2 && world.clock.day - lastRestructureDay >= 90 && company.employees.length > 12) {
+    const count = Math.max(1, Math.floor(company.employees.length * (stage >= 3 ? 0.1 : 0.06)));
+    const candidates = company.employees
+      .filter((employee) => !employee.executive)
+      .sort((a, b) => a.satisfaction - b.satisfaction);
+    for (const employee of candidates.slice(0, count)) {
+      addCash(company, -employee.salaryMonthly * 1.5, 'other', `${employee.name} 구조조정 퇴직금`, world.clock.day);
+      company.employees = company.employees.filter((item) => item.id !== employee.id);
+    }
+    profile.lastRestructureDay = world.clock.day;
+  }
+}
+
+function handleSolvency(world: WorldState, company: Company): void {
+  const profile = company.ai;
+  if (!profile) return;
+  if (company.cash >= 0) {
+    company.cashNegativeDays = 0;
+    profile.crisisStage = 0;
+    return;
+  }
+
+  const limit = borrowingLimit(company, world);
+  const need = Math.abs(company.cash) + monthlyRevenue(company) * 0.3 + 5_000_000_000;
+  if (limit >= 100_000_000) {
+    const loanAmount = Math.min(limit, Math.max(need, 100_000_000));
+    const loan = takeLoanFor(company, loanAmount, world);
+    if (loan.ok && company.cash >= 0) {
+      company.cashNegativeDays = 0;
+      profile.crisisStage = 0;
+      return;
+    }
+  }
+
+  const stage = company.cashNegativeDays >= 90 ? 3 : company.cashNegativeDays >= 60 ? 2 : 1;
+  profile.crisisStage = stage;
+  reduceCostsForCrisis(world, company, stage);
+  if (company.cashNegativeDays >= 120 && company.cash < -5_000_000_000) {
     declareBankruptcy(company, world);
+  }
+}
+
+/** Updates consecutive negative-cash days once per simulated day, not once per AI decision. */
+export function updateAICashDistress(world: WorldState): void {
+  for (const company of world.companies) {
+    if (company.isPlayer || company.bankrupt || !company.ai) continue;
+    if (company.cash < 0) {
+      company.cashNegativeDays = (company.cashNegativeDays ?? 0) + 1;
+    } else {
+      company.cashNegativeDays = 0;
+      company.ai.crisisStage = 0;
+    }
   }
 }
 
@@ -185,59 +343,33 @@ export function declareBankruptcy(company: Company, world: WorldState): void {
   );
 }
 
-function maybeChangeStrategy(company: Company): void {
-  if (!company.ai) return;
-  if (company.cash < 0) {
-    company.strategy = 'cost';
-    return;
-  }
-  if (company.lastMonthlyNetIncome < 0) {
-    company.strategy = 'profit';
-    return;
-  }
-  if (company.ai.personality === 'visionary' && company.tech > 55) {
-    company.strategy = 'innovation';
-    return;
-  }
-  if (company.brand > company.tech + 22) {
-    company.strategy = 'brand';
-    return;
-  }
-  company.strategy = company.cash > monthlyRevenue(company) * 6 ? 'growth' : 'profit';
+function stableOffset(companyId: string): number {
+  let hash = 0;
+  for (let index = 0; index < companyId.length; index += 1) hash = (hash * 31 + companyId.charCodeAt(index)) >>> 0;
+  return (hash % 24) + 1;
 }
 
-function maybeExitBusiness(world: WorldState, company: Company): void {
-  const products = activeProducts(company);
-  if (products.length <= 1) return;
-  const candidates = products.filter(
-    (product) =>
-      world.clock.day - product.launchedDay > 240 &&
-      (product.dailyDemand < 1.5 || product.relativeShare < 0.02) &&
-      product.inventoryUnits > product.dailyDemand * 30,
-  );
-  if (candidates.length === 0) return;
-  if (rand(world) > 0.3) return;
-  const product = candidates[0];
-  product.status = 'discontinued';
-  product.inventoryUnits = 0;
-  addNews(world, 'market', `${company.name}, ${product.name} 사업 철수`, '수익성이 낮은 제품 라인을 정리했습니다.', 1);
+function decisionInterval(company: Company): number {
+  return AI_DECISION_BASE_DAYS + Math.round((1 - aggressionOf(company)) * 8);
 }
 
-export function runAIDecisions(world: WorldState): void {
-  for (const company of world.companies) {
-    if (company.isPlayer || company.bankrupt || !company.ai) continue;
-    const profile = company.ai;
-    const difficultyFactor = world.difficulty === 'hard' ? 1.12 : world.difficulty === 'easy' ? 0.9 : 1;
-    ensureStaffing(world, company);
-    maybeChangeStrategy(company);
-    adjustPrices(world, company);
-    adjustMarketing(world, company);
-    maybeResearch(world, company);
-    maybeExpandCapacity(world, company);
-    maybeExitBusiness(world, company);
-    if (rand(world) < 0.22 * difficultyFactor) maybeNewProduct(world, company);
+function runCompanyDecision(world: WorldState, company: Company): void {
+  const profile = company.ai;
+  if (!profile) return;
+  const difficultyFactor = world.difficulty === 'hard' ? 1.12 : world.difficulty === 'easy' ? 0.9 : 1;
+  ensureStaffing(world, company);
+  maybeChangeStrategy(world, company);
+  adjustPrices(world, company);
+  adjustMarketing(world, company);
+  maybeResearch(world, company);
+  maybeExpandCapacity(world, company);
+  maybeExitBusiness(world, company);
+  const productChance = (0.16 + aggressionOf(company) * 0.1) * difficultyFactor;
+  if (rand(world) < productChance) maybeNewProduct(world, company);
 
-    if (rand(world) < 0.05 * profile.riskAppetite * difficultyFactor) {
+  const acquisitionChance = (0.012 + aggressionOf(company) * 0.035) * difficultyFactor;
+  if (company.strategy === 'growth') {
+    if (rand(world) < acquisitionChance) {
       const targets = world.companies.filter(
         (other) => !other.isPlayer && !other.bankrupt && other.id !== company.id && canAcquire(company, other, world).ok,
       );
@@ -246,9 +378,200 @@ export function runAIDecisions(world: WorldState): void {
         if (valuationOf(target, world) < valuationOf(company, world) * 0.25) acquireCompany(company, target, world);
       }
     }
-    if (rand(world) < 0.015) aiAcquisition(world, company);
-    handleSolvency(world, company);
-    profile.lastDecisionDay = world.clock.day;
+  }
+  if (rand(world) < 0.006 + aggressionOf(company) * 0.012) aiAcquisition(world, company);
+  handleSolvency(world, company);
+  profile.lastDecisionDay = world.clock.day;
+  profile.nextDecisionDay = world.clock.day + decisionInterval(company);
+}
+
+export function foundAIEntrant(world: WorldState, industry: IndustryId): Company {
+  const personality = pick(world, ['aggressive', 'balanced', 'cautious', 'visionary', 'frugal'] as const);
+  const preferredStrategy: StrategyId = pick(world, ['growth', 'profit', 'innovation', 'brand', 'cost'] as const);
+  const initialCapital = randRange(world, 70_000_000_000, 150_000_000_000);
+  const namePrefixes = ['네오', '오로라', '브릿지', '에버', '코어', '오픈', '유니온', '프론티어', '블루'];
+  const nameSuffixes = ['랩스', '테크', '그룹', '솔루션', '파트너스', '웍스', '산업'];
+  const baseName = `${pick(world, namePrefixes)}${pick(world, nameSuffixes)}`;
+  let name = baseName;
+  let suffix = 2;
+  while (world.companies.some((company) => company.name === name)) {
+    name = `${baseName} ${suffix}`;
+    suffix += 1;
+  }
+  const brand = randRange(world, 22, 42);
+  const tech = randRange(world, 24, 48);
+  const company: Company = {
+    id: makeId('co'),
+    name,
+    ceoName: randomPersonName(() => rand(world)),
+    isPlayer: false,
+    industry,
+    description: `${INDUSTRIES[industry].name} 분야에 새롭게 진입한 신생 기업.`,
+    strategy: preferredStrategy,
+    logoGlyph: '◆',
+    color: ['#38bdf8', '#34d399', '#f59e0b', '#a78bfa', '#fb7185'][Math.floor(rand(world) * 5)],
+    hqCity: randomCity(() => rand(world)),
+    foundedDay: world.clock.day,
+    cash: 0,
+    debt: 0,
+    loans: [],
+    creditRating: 'BBB',
+    brand,
+    tech,
+    reputation: 45 + rand(world) * 15,
+    costReduction: preferredStrategy === 'cost' ? 0.035 : 0.01,
+    patents: Math.floor(rand(world) * 4),
+    employees: [],
+    products: [],
+    facilities: [],
+    research: [],
+    marketingBudgetMonthly: 100_000_000,
+    benefitsRate: 0.08,
+    sharePrice: 0,
+    sharesOutstanding: 100_000_000,
+    ipoDone: false,
+    dividendPayoutRate: 0.05,
+    ledger: [],
+    monthly: [],
+    annual: [],
+    currentMonth: {
+      revenue: 0,
+      cogs: 0,
+      salaries: 0,
+      marketing: 0,
+      rnd: 0,
+      upkeep: 0,
+      interest: 0,
+      tax: 0,
+      other: 0,
+      unitsProduced: 0,
+      unitsSold: 0,
+    },
+    taxLossCarryforward: 0,
+    startingCash: initialCapital,
+    bankrupt: false,
+    bankruptDay: null,
+    ai: {
+      personality,
+      riskAppetite: randRange(world, 0.25, 0.8),
+      preferredStrategy,
+      aggression: randRange(world, 0.2, 0.85),
+      lastDecisionDay: world.clock.day,
+      nextDecisionDay: world.clock.day + Math.floor(rand(world) * 20) + 10,
+      strategyChangedDay: world.clock.day,
+      targetIndustry: industry,
+      crisisStage: 0,
+    },
+    lastMonthlyRevenue: 0,
+    lastMonthlyNetIncome: 0,
+    cashNegativeDays: 0,
+    departmentTargets: {
+      executive: 1,
+      hr: 1,
+      rnd: 2,
+      production: 3,
+      marketing: 2,
+      sales: 2,
+      finance: 1,
+      strategy: 1,
+      logistics: 1,
+    },
+  };
+
+  world.companies.push(company);
+  const hqPosition = allocatePosition(world);
+  company.facilities.push({
+    id: makeId('fac'),
+    type: 'hq',
+    name: '본사',
+    level: 1,
+    constructionDaysLeft: 0,
+    builtDay: world.clock.day,
+    x: hqPosition.x,
+    z: hqPosition.z,
+  });
+  const factoryPosition = allocatePosition(world);
+  company.facilities.push({
+    id: makeId('fac'),
+    type: 'factory',
+    name: '생산 공장',
+    level: 1,
+    constructionDaysLeft: 0,
+    builtDay: world.clock.day,
+    x: factoryPosition.x,
+    z: factoryPosition.z,
+  });
+  const employeeCount = 8 + Math.floor(rand(world) * 5);
+  const departments: DepartmentId[] = ['production', 'sales', 'marketing', 'rnd', 'finance', 'hr'];
+  for (let index = 0; index < employeeCount; index += 1) {
+    company.employees.push(makeEmployee(world, company, departments[index % departments.length]));
+  }
+  const definition = INDUSTRIES[industry];
+  const product = createProduct(company, world, {
+    name: randomProductName(industry, () => rand(world)),
+    industry,
+    quality: clamp(40 + tech * 0.45 + randRange(world, 0, 8), 35, 78),
+    price: Math.round(definition.referencePrice * randRange(world, 0.98, 1.12)),
+    techLevel: clamp(tech + randRange(world, -3, 5), 10, 80),
+  });
+  product.inventoryUnits = 100;
+  product.inventoryCostBasis = product.inventoryUnits * productUnitCost(company, product, world);
+  company.products.push(product);
+  addCash(company, initialCapital, 'equity', '창업 초기 자본금', world.clock.day);
+  company.lastMonthlyRevenue = monthlyRevenue(company);
+  company.lastMonthlyNetIncome = company.lastMonthlyRevenue * 0.06;
+  company.sharePrice = Math.max(1000, initialCapital / company.sharesOutstanding);
+  addNews(world, 'market', `${company.name}, ${definition.name} 시장 신규 진입`, '새로운 기업이 시장에 진입해 경쟁이 한층 치열해질 전망입니다.', 2);
+  return company;
+}
+
+function maybeFoundNewEntrant(world: WorldState): void {
+  if (world.clock.day <= 0 || world.clock.day % 90 !== 0) return;
+  if (world.lastAIEntrantCheckDay === world.clock.day) return;
+  world.lastAIEntrantCheckDay = world.clock.day;
+  const activeAIs = world.companies.filter((company) => !company.isPlayer && !company.bankrupt);
+  if (activeAIs.length >= MAX_ACTIVE_AI_COMPANIES) return;
+  const counts = new Map<IndustryId, number>();
+  for (const company of activeAIs) counts.set(company.industry, (counts.get(company.industry) ?? 0) + 1);
+  const candidates = INDUSTRY_IDS
+    .map((industry) => ({
+      industry,
+      score:
+        (counts.get(industry) ?? 0) * 0.12 -
+        clamp(world.industries[industry].growthRate, -0.08, 0.12) * 0.6 -
+        industryMarketConcentration(world, industry) * 0.18,
+    }))
+    .sort((a, b) => a.score - b.score)
+    .slice(0, 4);
+  const chosen = pick(world, candidates);
+  const marketPressure = clamp((counts.get(chosen.industry) ?? 0) * 0.025, 0, 0.12);
+  const growthBonus = clamp(world.industries[chosen.industry].growthRate * 0.35, -0.03, 0.04);
+  const concentrationBonus = clamp((industryMarketConcentration(world, chosen.industry) - 0.1) * 0.05, 0, 0.045);
+  const entryChance = clamp(0.2 + growthBonus - marketPressure + concentrationBonus, 0.08, 0.3);
+  if (rand(world) < entryChance) foundAIEntrant(world, chosen.industry);
+}
+
+export function runAIDecisions(world: WorldState): void {
+  const decidedToday = new Set<string>();
+  for (const company of world.companies.slice()) {
+    if (company.isPlayer || company.bankrupt || !company.ai) continue;
+    const profile = company.ai;
+    if (!Number.isFinite(profile.nextDecisionDay)) {
+      profile.nextDecisionDay = world.clock.day + stableOffset(company.id);
+    }
+    if (world.clock.day < (profile.nextDecisionDay ?? 0)) continue;
+    runCompanyDecision(world, company);
+    decidedToday.add(company.id);
+  }
+  maybeFoundNewEntrant(world);
+
+  // At the 120-day limit, give companies without a scheduled decision a final rescue-loan check.
+  for (const company of world.companies) {
+    if (!company.isPlayer && !company.bankrupt && company.ai &&
+      !decidedToday.has(company.id) &&
+      company.cashNegativeDays >= 120 && company.cash < -5_000_000_000) {
+      handleSolvency(world, company);
+    }
   }
 }
 
