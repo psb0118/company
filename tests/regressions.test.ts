@@ -219,6 +219,7 @@ describe('inventory cost basis regression', () => {
     expect(result.ok).toBe(true);
     expect(product.inventoryUnits).toBe(0);
     expect(product.inventoryCostBasis).toBe(0);
+    expect(player.currentMonth.other).toBeCloseTo(650, 6);
   });
 });
 
