@@ -64,7 +64,9 @@ export function acquireCompany(acquirer: Company, target: Company, world: WorldS
   }
 
   acquirer.facilities = [...acquirer.facilities, ...target.facilities];
-  acquirer.cash += Math.max(0, target.cash);
+  if (target.cash !== 0) {
+    addCash(acquirer, target.cash, 'acquisition', `${target.name} 인수 현금 승계`, world.clock.day);
+  }
   acquirer.patents += target.patents;
   acquirer.tech = clamp(acquirer.tech * 0.75 + target.tech * 0.25, 0, 100);
   acquirer.brand = clamp(acquirer.brand + Math.min(4, target.brand * 0.12), 0, 99);
