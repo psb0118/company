@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { createNewGame } from '../src/game/founding';
-import { runAIDecisions, foundAIEntrant } from '../src/game/ai';
+import { runAIDecisions, foundAIEntrant, updateAICashDistress } from '../src/game/ai';
 import type { FoundingConfig } from '../src/types/game';
 import { rand } from '../src/game/rng';
 import { industryMarketConcentration } from '../src/game/market';
@@ -99,19 +99,22 @@ describe('autonomous competitor decisions', () => {
     company.cash = -1_000_000_000_000_000;
     company.debt = 1_000_000_000_000_000;
     company.loans = [];
-    for (const day of [30, 60, 90]) {
+    for (let day = 1; day <= 120; day += 1) {
       world.clock.day = day;
-      company.ai.nextDecisionDay = day;
-      runAIDecisions(world);
-      expect(company.bankrupt).toBe(false);
-      expect(company.ai.crisisStage).toBeGreaterThan(0);
+      updateAICashDistress(world);
+      if ([30, 60, 90].includes(day)) {
+        company.ai.nextDecisionDay = day;
+        runAIDecisions(world);
+        expect(company.bankrupt).toBe(false);
+        expect(company.ai.crisisStage).toBeGreaterThan(0);
+      }
     }
     expect(company.marketingBudgetMonthly).toBe(0);
     expect(company.employees.length).toBeLessThan(originalStaff);
-    world.clock.day = 120;
     company.ai.nextDecisionDay = 120;
     runAIDecisions(world);
     expect(company.bankrupt).toBe(true);
+    expect(company.bankruptDay).toBe(120);
   });
   it('counts actual elapsed calendar days during an AI cash crisis', () => {
     const world = makeWorld();
@@ -123,12 +126,83 @@ describe('autonomous competitor decisions', () => {
     company.cashNegativeDays = 0;
     company.ai.lastDecisionDay = 0;
     company.ai.nextDecisionDay = 35;
-    world.clock.day = 35;
 
+    for (let day = 1; day <= 35; day += 1) {
+      world.clock.day = day;
+      updateAICashDistress(world);
+    }
     runAIDecisions(world);
 
     expect(company.cashNegativeDays).toBe(35);
     expect(company.ai.crisisStage).toBe(1);
+  });
+
+  it('does not count positive-cash days before a crisis begins', () => {
+    const world = makeWorld();
+    const company = aiCompanies(world)[0];
+    if (!company?.ai) throw new Error('AI company missing');
+    company.cash = 1_000_000_000_000;
+    company.debt = 1_000_000_000_000_000;
+    company.loans = [];
+    company.cashNegativeDays = 0;
+    company.ai.nextDecisionDay = 30;
+
+    for (let day = 1; day < 30; day += 1) {
+      world.clock.day = day;
+      updateAICashDistress(world);
+    }
+    company.cash = -1_000_000_000_000_000;
+    world.clock.day = 30;
+    updateAICashDistress(world);
+    runAIDecisions(world);
+
+    expect(company.cashNegativeDays).toBe(1);
+    expect(company.ai.crisisStage).toBe(1);
+  });
+
+  it('resets AI cash distress immediately when daily cash recovers', () => {
+    const world = makeWorld();
+    const company = aiCompanies(world)[0];
+    if (!company?.ai) throw new Error('AI company missing');
+    company.cash = -1_000_000_000;
+    company.cashNegativeDays = 20;
+    company.ai.crisisStage = 2;
+
+    world.clock.day = 21;
+    updateAICashDistress(world);
+    expect(company.cashNegativeDays).toBe(21);
+
+    company.cash = 1_000_000_000;
+    world.clock.day = 22;
+    updateAICashDistress(world);
+
+    expect(company.cashNegativeDays).toBe(0);
+    expect(company.ai.crisisStage).toBe(0);
+  });
+
+  it('declares bankruptcy on the 120th consecutive negative-cash day', () => {
+    const world = makeWorld();
+    const company = aiCompanies(world)[0];
+    if (!company?.ai) throw new Error('AI company missing');
+    company.cash = -1_000_000_000_000_000;
+    company.debt = 1_000_000_000_000_000;
+    company.loans = [];
+    company.cashNegativeDays = 0;
+    company.ai.nextDecisionDay = 1_000;
+
+    for (let day = 1; day <= 119; day += 1) {
+      world.clock.day = day;
+      updateAICashDistress(world);
+    }
+    expect(company.cashNegativeDays).toBe(119);
+    expect(company.bankrupt).toBe(false);
+
+    world.clock.day = 120;
+    updateAICashDistress(world);
+    runAIDecisions(world);
+
+    expect(company.bankrupt).toBe(true);
+    expect(company.bankruptDay).toBe(120);
   });
 
   it('evaluates the quarterly startup roll only once per simulation day', () => {
