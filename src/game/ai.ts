@@ -6,7 +6,7 @@ import { activeProducts, companyRelativeShare } from './market';
 import { departmentEffect, makeEmployee, managementCapacity, payrollMonthly, totalMonthlySalary } from './employees';
 import { borrowingLimit, productUnitCost, takeLoanFor, valuationOf, valuationOf as companyValuation } from './finance';
 import { productionCapacityValue } from './production';
-import { allocatePosition, facilitiesOf, facilityBuildCost, upgradeFacility } from './city';
+import { allocatePosition, buildFacility, facilitiesOf, facilityBuildCost, upgradeFacility } from './city';
 import { activeResearch, createProduct, startResearch } from './research';
 import { acquireCompany, aiAcquisition, canAcquire } from './ma';
 import { addCash } from './finance';
