@@ -552,6 +552,7 @@ function maybeFoundNewEntrant(world: WorldState): void {
 }
 
 export function runAIDecisions(world: WorldState): void {
+  const decidedToday = new Set<string>();
   for (const company of world.companies.slice()) {
     if (company.isPlayer || company.bankrupt || !company.ai) continue;
     const profile = company.ai;
@@ -560,15 +561,16 @@ export function runAIDecisions(world: WorldState): void {
     }
     if (world.clock.day < (profile.nextDecisionDay ?? 0)) continue;
     runCompanyDecision(world, company);
+    decidedToday.add(company.id);
   }
   maybeFoundNewEntrant(world);
 
-  // Give a company one final scheduled decision (including a possible rescue loan)
-  // before removing it once its 120 consecutive negative-cash days have elapsed.
+  // At the 120-day limit, give companies without a scheduled decision a final rescue-loan check.
   for (const company of world.companies) {
     if (!company.isPlayer && !company.bankrupt && company.ai &&
+      !decidedToday.has(company.id) &&
       company.cashNegativeDays >= 120 && company.cash < -5_000_000_000) {
-      declareBankruptcy(company, world);
+      handleSolvency(world, company);
     }
   }
 }
