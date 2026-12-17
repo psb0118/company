@@ -220,6 +220,7 @@ function maybeExitBusiness(world: WorldState, company: Company): void {
   const product = candidates[0];
   product.status = 'discontinued';
   product.inventoryUnits = 0;
+  product.inventoryCostBasis = 0;
   addNews(world, 'market', `${company.name}, ${product.name} 사업 철수`, '수익성이 낮은 제품 라인을 정리했습니다.', 1);
 }
 
