@@ -3,6 +3,7 @@ import { createNewGame } from '../src/game/founding';
 import { runAIDecisions, foundAIEntrant } from '../src/game/ai';
 import type { FoundingConfig } from '../src/types/game';
 import { rand } from '../src/game/rng';
+import { industryMarketConcentration } from '../src/game/market';
 
 const config: FoundingConfig = {
   companyName: 'AI 자율성 테스트',
@@ -54,6 +55,24 @@ describe('autonomous competitor decisions', () => {
     runAIDecisions(world);
     expect(company.strategy).toBe('innovation');
     expect(company.ai.strategyCandidate).toBeUndefined();
+  });
+
+  it('measures market concentration from normalized tracked market shares', () => {
+    const world = makeWorld();
+    const snapshot = world.market.it;
+    snapshot.totalShareTracked = 1;
+    snapshot.entries = [
+      { companyId: 'a', companyName: 'A', color: '#111111', share: 0.5, revenue: 1, isPlayer: false },
+      { companyId: 'b', companyName: 'B', color: '#222222', share: 0.5, revenue: 1, isPlayer: false },
+    ];
+    expect(industryMarketConcentration(world, 'it')).toBeCloseTo(0.5, 8);
+
+    snapshot.entries[0].share = 0.9;
+    snapshot.entries[1].share = 0.1;
+    expect(industryMarketConcentration(world, 'it')).toBeCloseTo(0.82, 8);
+
+    snapshot.totalShareTracked = 0;
+    expect(industryMarketConcentration(world, 'it')).toBe(0);
   });
 
   it('creates a new entrant with independent assets and a distinct AI profile', () => {
