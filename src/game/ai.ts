@@ -2,7 +2,7 @@ import type { Company, DepartmentId, IndustryId, StrategyId, WorldState } from '
 import { DEPARTMENT_META, INDUSTRY_IDS } from './constants';
 import { INDUSTRIES } from './data/industries';
 import { randomCity, randomPersonName, randomProductName } from './data/names';
-import { activeProducts, companyRelativeShare } from './market';
+import { activeProducts, companyRelativeShare, industryMarketConcentration } from './market';
 import { departmentEffect, makeEmployee, managementCapacity, payrollMonthly, totalMonthlySalary } from './employees';
 import { borrowingLimit, productUnitCost, takeLoanFor, valuationOf, valuationOf as companyValuation } from './finance';
 import { productionCapacityValue } from './production';
@@ -522,14 +522,18 @@ function maybeFoundNewEntrant(world: WorldState): void {
   const candidates = INDUSTRY_IDS
     .map((industry) => ({
       industry,
-      score: (counts.get(industry) ?? 0) * 0.12 - clamp(world.industries[industry].growthRate, -0.08, 0.12) * 0.6,
+      score:
+        (counts.get(industry) ?? 0) * 0.12 -
+        clamp(world.industries[industry].growthRate, -0.08, 0.12) * 0.6 -
+        industryMarketConcentration(world, industry) * 0.18,
     }))
     .sort((a, b) => a.score - b.score)
     .slice(0, 4);
   const chosen = pick(world, candidates);
   const marketPressure = clamp((counts.get(chosen.industry) ?? 0) * 0.025, 0, 0.12);
   const growthBonus = clamp(world.industries[chosen.industry].growthRate * 0.35, -0.03, 0.04);
-  const entryChance = clamp(0.2 + growthBonus - marketPressure, 0.08, 0.28);
+  const concentrationBonus = clamp((industryMarketConcentration(world, chosen.industry) - 0.1) * 0.05, 0, 0.045);
+  const entryChance = clamp(0.2 + growthBonus - marketPressure + concentrationBonus, 0.08, 0.3);
   if (rand(world) < entryChance) foundAIEntrant(world, chosen.industry);
 }
 
