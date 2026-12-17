@@ -218,6 +218,10 @@ function maybeExitBusiness(world: WorldState, company: Company): void {
   if (candidates.length === 0) return;
   if (rand(world) > 0.3) return;
   const product = candidates[0];
+  const inventoryCostBasis = Number.isFinite(product.inventoryCostBasis)
+    ? Math.max(0, product.inventoryCostBasis ?? 0)
+    : Math.max(0, product.inventoryUnits) * productUnitCost(company, product, world);
+  company.currentMonth.other += inventoryCostBasis;
   product.status = 'discontinued';
   product.inventoryUnits = 0;
   product.inventoryCostBasis = 0;
