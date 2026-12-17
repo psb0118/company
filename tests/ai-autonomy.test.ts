@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { createNewGame } from '../src/game/founding';
 import { runAIDecisions, foundAIEntrant } from '../src/game/ai';
 import type { FoundingConfig } from '../src/types/game';
+import { rand } from '../src/game/rng';
 
 const config: FoundingConfig = {
   companyName: 'AI 자율성 테스트',
