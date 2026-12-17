@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import { firebaseConfigured } from '../services/firebase';
+import { hasPendingRedirect } from '../services/authRedirect';
 
 export type AuthStatus = 'disabled' | 'loading' | 'signed-out' | 'signed-in';
 
@@ -17,6 +18,7 @@ interface AuthState {
   signingIn: boolean;
   initialized: boolean;
   init: () => void;
+  completeRedirect: () => Promise<void>;
   verify: () => Promise<void>;
   signIn: () => Promise<void>;
   signOut: () => Promise<void>;
@@ -68,6 +70,36 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     }
     const user = readCachedAuthUser();
     set({ user, status: user ? 'signed-in' : 'signed-out', initialized: true });
+    // Only a pending redirect loads Firebase here; normal page loads stay lazy.
+    if (hasPendingRedirect()) void get().completeRedirect();
+  },
+
+  /** Finishes a Google redirect sign-in after the page returns from Google. */
+  completeRedirect: async () => {
+    if (!firebaseConfigured()) {
+      set({ status: 'disabled', user: null });
+      return;
+    }
+    set({ signingIn: true, error: null });
+    try {
+      const { completeGoogleRedirectSignIn } = await import('../services/firebaseAuth');
+      const result = await completeGoogleRedirectSignIn();
+      if (!result.ok) {
+        set({ error: result.error, status: get().user ? 'signed-in' : 'signed-out' });
+        return;
+      }
+      if (result.user) {
+        cacheAuthUser(result.user);
+        set({ user: result.user, status: 'signed-in', error: null });
+        return;
+      }
+      set({ status: get().user ? 'signed-in' : 'signed-out' });
+    } catch (error) {
+      const message = error instanceof Error ? error.message : '로그인 상태를 확인하지 못했습니다.';
+      set({ error: message, status: get().user ? 'signed-in' : 'signed-out' });
+    } finally {
+      set({ signingIn: false });
+    }
   },
 
   /** Checks the real session. This is the first call that loads the Firebase SDK. */
@@ -109,8 +141,12 @@ export const useAuthStore = create<AuthState>((set, get) => ({
         set({ error: result.error });
         return;
       }
+      if ('redirecting' in result) return;
       cacheAuthUser(result.user);
       set({ user: result.user, status: 'signed-in', error: null });
+    } catch (error) {
+      const message = error instanceof Error ? error.message : '로그인에 실패했습니다.';
+      set({ error: message });
     } finally {
       set({ signingIn: false });
     }

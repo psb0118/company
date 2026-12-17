@@ -233,8 +233,9 @@ Firebase 웹 설정 값은 공개되어도 되는 값입니다. 보안은 Firest
 
 - `public/firebase-config.js`: `window`에 설정을 넣습니다. `app.html`이 번들보다 먼저 불러옵니다.
 - `src/services/firebase.ts`: `window`의 설정을 읽고, `firebaseConfigured()`로 켜짐/꺼짐을 판단합니다. SDK는 `firebaseServices()`를 처음 호출할 때만 동적으로 불러옵니다.
-- `src/services/firebaseAuth.ts`: `signInWithPopup(GoogleAuthProvider)`, 로그아웃, 세션 확인, 오류 코드를 한국어 메시지로 변환합니다. 로그인 버튼을 누를 때만 내려받습니다.
-- `src/store/authStore.ts`: 마지막 로그인 정보를 `localStorage`에 보관해 헤더에 바로 표시하고, 클라우드 화면을 열 때 `verify()`로 실제 세션을 확인합니다.
+- `src/services/firebaseAuth.ts`: `signInWithPopup(GoogleAuthProvider)`로 로그인하고, iOS Safari에서는 처음부터 `signInWithRedirect`를 씁니다. 팝업이 막히거나 지원되지 않는 브라우저도 리디렉션으로 자동 전환합니다. 페이지로 돌아오면 `getRedirectResult`로 로그인을 마칩니다. 로그아웃, 세션 확인, 오류 코드를 한국어 메시지로 변환합니다. 로그인 버튼을 누르거나 리디렉션에서 돌아올 때만 내려받습니다.
+- `src/services/authRedirect.ts`: 리디렉션 로그인 표시를 `sessionStorage`에 보관하고 iOS Safari 여부를 판별합니다. Firebase를 import하지 않아 SDK 지연 로드를 유지합니다.
+- `src/store/authStore.ts`: 마지막 로그인 정보를 `localStorage`에 보관해 헤더에 바로 표시하고, 클라우드 화면을 열 때 `verify()`로 실제 세션을 확인합니다. 리디렉션 로그인에서 돌아오면 시작 시 `completeRedirect()`로 결과를 반영합니다.
 - `src/services/cloudSaves.ts`: `users/{uid}/saves/{slot}` 문서에 세이브 JSON 문자열과 요약 정보를 저장합니다. 불러올 때 기존 `validateSaveDocument`로 검증하고, 문서 크기 950KB 한도를 미리 확인합니다.
 - `src/features/AccountBadge.tsx`, `src/features/screens/CloudSaves.tsx`: 로그인 상태 표시와 클라우드 세이브 패널입니다. 두 패널은 `React.lazy`로 열 때 불러옵니다.
 

@@ -120,7 +120,7 @@ npm run check:firebase
 | --- | --- | --- |
 | `auth/operation-not-allowed` | Google 로그인이 꺼져 있음 | Authentication에서 Google 사용 설정 |
 | `auth/unauthorized-domain` | 현재 도메인이 승인 목록에 없음 | 승인된 도메인에 `psb0118.github.io` 추가 |
-| `auth/popup-blocked` | 브라우저가 팝업을 막음 | 팝업 허용. Electron 앱은 로그인 불가 |
+| `auth/popup-blocked` | 브라우저가 팝업을 막음 | 자동으로 리디렉션 로그인으로 넘어갑니다. 그래도 실패하면 팝업 허용. Electron 앱은 로그인 불가 |
 | `permission-denied` | 규칙 미게시 또는 예전 규칙 | `firestore.rules` 다시 게시 |
 | `failed-precondition` | Firestore를 만들지 않음 | Firestore 데이터베이스 생성 |
 | `unavailable` | 네트워크 또는 에뮬레이터 미실행 | 연결 확인 |
