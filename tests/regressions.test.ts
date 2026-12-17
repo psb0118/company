@@ -218,11 +218,18 @@ describe('corporate acquisition and city layout regression', () => {
     if (!target) throw new Error('AI target missing');
     addCash(acquirer, 1_000_000_000_000_000, 'grant', '인수 테스트 자금', world.clock.day);
     target.cash = 5_000_000_000;
+    const targetProduct = target.products.find((product) => product.status === 'active');
+    if (!targetProduct) throw new Error('target product missing');
+    targetProduct.inventoryUnits = 10;
+    targetProduct.inventoryCostBasis = 1_000_000_000;
     const beforeCash = acquirer.cash;
     const beforeLedger = ledgerSum(acquirer);
     const result = acquireCompany(acquirer, target, world);
     expect(result.ok).toBe(true);
     expect(acquirer.cash - beforeCash).toBeCloseTo(ledgerSum(acquirer) - beforeLedger, 0);
+    const acquiredProduct = acquirer.products.find((product) => product.name === targetProduct.name);
+    expect(acquiredProduct?.inventoryUnits).toBe(10);
+    expect(acquiredProduct?.inventoryCostBasis).toBe(1_000_000_000);
     expect(target.bankrupt).toBe(true);
 
     const secondTarget = world.companies.find(
