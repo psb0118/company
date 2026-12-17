@@ -6,6 +6,7 @@ import { updateEconomyMonthly } from '../src/game/economy';
 import { sellProducts } from '../src/game/production';
 import { acquireCompany } from '../src/game/ma';
 import { allocatePosition } from '../src/game/city';
+import { discontinueProduct } from '../src/game/actions';
 import { addCash } from '../src/game/finance';
 import type { Facility } from '../src/types/game';
 
@@ -193,6 +194,19 @@ describe('inventory cost basis regression', () => {
     const migrated = migratedProduct?.inventoryCostBasis;
     reconcileWorld(world);
     expect(player.products.find((item) => item.id === product.id)?.inventoryCostBasis).toBe(migrated);
+  });
+
+  it('clears carrying value when the player discontinues a product', () => {
+    const world = makeWorld();
+    const player = playerOf(world);
+    const product = player.products[0];
+    player.products.push({ ...product, id: 'second-product', inventoryUnits: 0, inventoryCostBasis: 0 });
+    product.inventoryUnits = 10;
+    product.inventoryCostBasis = 1_000;
+    const result = discontinueProduct(world, product.id);
+    expect(result.ok).toBe(true);
+    expect(product.inventoryUnits).toBe(0);
+    expect(product.inventoryCostBasis).toBe(0);
   });
 });
 
