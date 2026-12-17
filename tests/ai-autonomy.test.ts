@@ -45,6 +45,10 @@ describe('autonomous competitor decisions', () => {
     company.ai.preferredStrategy = 'innovation';
     company.ai.strategyCandidate = 'innovation';
     company.ai.strategyCandidateSinceDay = 0;
+    company.ai.nextDecisionDay = 60;
+    world.clock.day = 60;
+    runAIDecisions(world);
+    expect(company.strategy).toBe('profit');
     company.ai.nextDecisionDay = 120;
     world.clock.day = 120;
     runAIDecisions(world);
@@ -72,6 +76,7 @@ describe('autonomous competitor decisions', () => {
     const world = makeWorld();
     const company = aiCompanies(world)[0];
     if (!company?.ai) throw new Error('AI company missing');
+    const originalStaff = company.employees.length;
     company.cash = -1_000_000_000_000_000;
     company.debt = 1_000_000_000_000_000;
     company.loans = [];
@@ -82,6 +87,8 @@ describe('autonomous competitor decisions', () => {
       expect(company.bankrupt).toBe(false);
       expect(company.ai.crisisStage).toBeGreaterThan(0);
     }
+    expect(company.marketingBudgetMonthly).toBe(0);
+    expect(company.employees.length).toBeLessThan(originalStaff);
     world.clock.day = 120;
     company.ai.nextDecisionDay = 120;
     runAIDecisions(world);
