@@ -14,7 +14,10 @@ export function canAcquire(acquirer: Company, target: Company, world: WorldState
   if (target.bankrupt) return { ok: false, reason: '이미 파산한 기업입니다.' };
   if (acquirer.id === target.id) return { ok: false, reason: '자기 자신을 인수할 수 없습니다.' };
   const price = acquisitionPrice(target, world);
-  if (acquirer.cash < price) return { ok: false, reason: `인수 자금이 부족합니다. 필요: ${(price / 1e8).toFixed(0)}억원` };
+  const inheritedOverdraft = Math.max(0, -target.cash);
+  if (acquirer.cash < price + inheritedOverdraft) {
+    return { ok: false, reason: `인수 대금과 승계 당좌차월을 감당할 현금이 부족합니다. 필요: ${((price + inheritedOverdraft) / 1e8).toFixed(0)}억원` };
+  }
   return { ok: true };
 }
 
