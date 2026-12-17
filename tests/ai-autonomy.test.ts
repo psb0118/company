@@ -113,4 +113,38 @@ describe('autonomous competitor decisions', () => {
     runAIDecisions(world);
     expect(company.bankrupt).toBe(true);
   });
+  it('counts actual elapsed calendar days during an AI cash crisis', () => {
+    const world = makeWorld();
+    const company = aiCompanies(world)[0];
+    if (!company?.ai) throw new Error('AI company missing');
+    company.cash = -1_000_000_000_000_000;
+    company.debt = 1_000_000_000_000_000;
+    company.loans = [];
+    company.cashNegativeDays = 0;
+    company.ai.lastDecisionDay = 0;
+    company.ai.nextDecisionDay = 35;
+    world.clock.day = 35;
+
+    runAIDecisions(world);
+
+    expect(company.cashNegativeDays).toBe(35);
+    expect(company.ai.crisisStage).toBe(1);
+  });
+
+  it('evaluates the quarterly startup roll only once per simulation day', () => {
+    const world = makeWorld();
+    world.clock.day = 90;
+    for (const company of aiCompanies(world)) {
+      if (company.ai) company.ai.nextDecisionDay = 1_000;
+    }
+
+    runAIDecisions(world);
+    const rngAfterFirstCheck = world.rngState;
+    expect(world.lastAIEntrantCheckDay).toBe(90);
+
+    runAIDecisions(world);
+
+    expect(world.rngState).toBe(rngAfterFirstCheck);
+  });
+
 });
