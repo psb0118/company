@@ -73,6 +73,18 @@ describe('financial unit consistency', () => {
     expect(equityValue(player, world)).toBeCloseTo(totalAssets(player, world) - 35_000_000_000, 0);
   });
 
+  it('keeps monthly balance sheet totals reconciled with overdraft liabilities', () => {
+    const world = makeWorld();
+    const player = playerOf(world);
+    addCash(player, -600_000_000_000, 'other', '마이너스 현금 테스트', world.clock.day);
+    const engine = new GameEngine(world);
+    engine.stepDays(30);
+    const report = player.monthly[0];
+    expect(report).toBeTruthy();
+    expect(report.debtEnd).toBeGreaterThan(player.debt);
+    expect(report.equityEnd).toBeCloseTo(report.assetsEnd - report.debtEnd, 0);
+  });
+
   it('includes active policy effects in existing annual interest', () => {
     const world = makeWorld();
     const player = playerOf(world);
