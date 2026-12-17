@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   group: pages-check-${{ github.event.pull_request.head.ref || github.ref_name }}
@@ -34,34 +34,8 @@ jobs:
       - name: Install dependencies
         run: npm ci --no-audit --no-fund
 
-      - name: Preserve committed app bundle
-        run: cp site/assets/app.js committed-app.js
-
       - name: Build the Pages bundle
         run: npm run build:pages
-
-      - name: Upload generated Pages bundle for verification
-        uses: actions/upload-artifact@v4
-        with:
-          name: pages-build-${{ github.sha }}
-          path: |
-            committed-app.js
-            index.html
-            site/
-          retention-days: 1
-
-      - name: Commit refreshed bundle on same-repository pull requests
-        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
-        env:
-          BRANCH_NAME: ${{ github.event.pull_request.head.ref }}
-        run: |
-          if [ -n "$(git status --porcelain -- index.html site)" ]; then
-            git config user.name "github-actions[bot]"
-            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-            git add index.html site
-            git commit -m "Refresh GitHub Pages bundle"
-            git push origin "HEAD:refs/heads/${BRANCH_NAME}"
-          fi
 
       - name: Fail when the committed bundle is stale
         run: |
