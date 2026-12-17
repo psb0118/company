@@ -158,6 +158,16 @@ export function companyIndustryShare(world: WorldState, company: Company, indust
   return entry?.share ?? 0;
 }
 
+/** Herfindahl-style concentration among tracked companies, normalized to their combined share. */
+export function industryMarketConcentration(world: WorldState, industry: IndustryId): number {
+  const snapshot = world.market[industry];
+  if (!snapshot || snapshot.totalShareTracked <= 0) return 0;
+  return snapshot.entries.reduce((total, entry) => {
+    const relativeShare = entry.share / snapshot.totalShareTracked;
+    return total + relativeShare ** 2;
+  }, 0);
+}
+
 export function companyRelativeShare(world: WorldState, company: Company, industry: IndustryId): number {
   const snapshot = world.market[industry];
   if (!snapshot || snapshot.totalShareTracked <= 0) return 0;
