@@ -182,6 +182,7 @@ describe('company simulation', () => {
     world.rngState = 0x51a7c0de;
     const player = playerOf(world);
     addCash(player, 1_000_000_000_000_000, 'equity', '장기 시뮬레이션 완충 자금', world.clock.day);
+    const initialCompanyCount = world.companies.length;
     const aiAtStart = world.companies.filter((company) => !company.isPlayer && !company.bankrupt);
     aiAtStart.forEach((company, index) => {
       if (company.ai) company.ai.nextDecisionDay = 1 + index * 3;
@@ -195,7 +196,7 @@ describe('company simulation', () => {
     const activeAI = world.companies.filter((company) => !company.isPlayer && !company.bankrupt);
     expect(activeAI.length).toBeGreaterThan(0);
     expect(activeAI.length).toBeLessThanOrEqual(12);
-    expect(world.companies.length).toBeGreaterThanOrEqual(aiAtStart.length + 1);
+    expect(world.companies.length).toBeGreaterThan(initialCompanyCount);
 
     for (const company of world.companies) {
       expect(Number.isFinite(company.cash)).toBe(true);
