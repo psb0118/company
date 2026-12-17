@@ -106,6 +106,8 @@ describe('financial unit consistency', () => {
       interestDelta: 0.003,
     });
     expect(annualInterest(player, world)).toBeCloseTo(630_000_000, 2);
+    world.effects[0].interestDelta = -0.002;
+    expect(annualInterest(player, world)).toBeCloseTo(580_000_000, 2);
   });
 });
 
