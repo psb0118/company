@@ -45,6 +45,60 @@ describe('game clock and day simulation', () => {
     expect(world.stats.daysSimulated).toBe(31);
   });
 
+  it('ignores negative, zero, NaN and fractional days beyond whole steps', () => {
+    const world = createNewGame(makeConfig());
+    const engine = new GameEngine(world);
+    engine.stepDays(-10);
+    engine.stepDays(0);
+    engine.stepDays(Number.NaN);
+    expect(world.clock.day).toBe(0);
+    expect(world.stats.daysSimulated).toBe(0);
+
+    engine.stepDays(2.9);
+    expect(world.clock.day).toBe(2);
+    expect(world.stats.daysSimulated).toBe(2);
+  });
+
+  it('closes exactly one monthly statement on day 30, not on day 29 or 31', () => {
+    const world = createNewGame(makeConfig({ initialCapital: 200_000_000_000 }));
+    const engine = new GameEngine(world);
+    const player = playerOf(world);
+
+    engine.stepDays(29);
+    expect(world.clock.day).toBe(29);
+    expect(player.monthly).toHaveLength(0);
+
+    engine.stepDays(1);
+    expect(world.clock.day).toBe(30);
+    expect(player.monthly).toHaveLength(1);
+    expect(player.monthly[0].startDay).toBe(1);
+    expect(player.monthly[0].endDay).toBe(30);
+    expect(player.monthly[0].month).toBe(1);
+
+    engine.stepDays(1);
+    expect(world.clock.day).toBe(31);
+    expect(player.monthly).toHaveLength(1);
+  });
+
+  it('freezes the clock and stops stepping after the player is bankrupt', () => {
+    const world = createNewGame(makeConfig());
+    const player = playerOf(world);
+    world.clock.paused = false;
+    world.clock.speed = 1;
+    player.bankrupt = true;
+    const engine = new GameEngine(world);
+
+    engine.stepDay();
+    expect(world.clock.day).toBe(0);
+    expect(world.stats.daysSimulated).toBe(0);
+    expect(world.clock.paused).toBe(true);
+    expect(world.clock.speed).toBe(0);
+
+    engine.stepDays(5);
+    expect(world.clock.day).toBe(0);
+    expect(world.stats.daysSimulated).toBe(0);
+  });
+
   it('GameLoop simulates whole days only when enough time accumulates', () => {
     const world = createNewGame(makeConfig());
     world.clock.paused = false;

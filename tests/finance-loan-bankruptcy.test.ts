@@ -7,6 +7,7 @@ import {
   repayLoanFor,
   takeLoanFor,
 } from '../src/game/finance';
+import { acquireCompany, acquisitionPrice, canAcquire } from '../src/game/ma';
 
 function makeWorld() {
   return createNewGame({
@@ -162,5 +163,140 @@ describe('loan and solvency boundaries', () => {
 
     expect(takeLoanFor(player, 100_000_000, world).ok).toBe(false);
     expect(player.loans).toHaveLength(0);
+  });
+
+  it('blocks further borrowing once the exact limit is fully used', () => {
+    const world = makeWorld();
+    const player = playerOf(world);
+    player.creditRating = creditRatingOf(player, world);
+    const limit = borrowingLimit(player, world);
+    expect(takeLoanFor(player, limit, world).ok).toBe(true);
+    expect(borrowingLimit(player, world)).toBeLessThan(100_000_000);
+    expect(takeLoanFor(player, 100_000_000, world).ok).toBe(false);
+  });
+
+  it('keeps a loan unchanged when cash is one won short of the repayment', () => {
+    const world = makeWorld();
+    const player = playerOf(world);
+    player.loans = [{
+      id: 'short-cash-loan',
+      principal: 1_000_000_000,
+      balance: 1_000_000_000,
+      rateAnnual: 0.06,
+      takenDay: 0,
+      termMonths: 36,
+    }];
+    player.debt = 1_000_000_000;
+    player.cash = 999_999_999;
+
+    const result = repayLoanFor(player, 'short-cash-loan', 1_000_000_000, world);
+    expect(result.ok).toBe(false);
+    expect(player.cash).toBe(999_999_999);
+    expect(player.debt).toBe(1_000_000_000);
+    expect(player.loans[0]?.balance).toBe(1_000_000_000);
+  });
+
+  it('reduces a loan on partial repayment and clears a sub-million remainder', () => {
+    const world = makeWorld();
+    const player = playerOf(world);
+    player.loans = [{
+      id: 'partial-loan',
+      principal: 2_000_000_000,
+      balance: 2_000_000_000,
+      rateAnnual: 0.06,
+      takenDay: 0,
+      termMonths: 36,
+    }];
+    player.debt = 2_000_000_000;
+    player.cash = 10_000_000_000;
+
+    expect(repayLoanFor(player, 'partial-loan', 500_000_000, world).ok).toBe(true);
+    expect(player.loans[0]?.balance).toBe(1_500_000_000);
+    expect(player.debt).toBe(1_500_000_000);
+
+    player.loans[0].balance = 1_000_500_000;
+    player.debt = 1_000_500_000;
+    const cashBefore = player.cash;
+    expect(repayLoanFor(player, 'partial-loan', 1_000_000_000, world).ok).toBe(true);
+    expect(player.loans).toHaveLength(0);
+    expect(player.debt).toBe(0);
+    expect(player.cash).toBe(cashBefore - 1_000_000_000);
+  });
+
+  it('requires insolvency as well as 120 negative-cash days for bankruptcy', () => {
+    const world = makeWorld();
+    const player = playerOf(world);
+    player.products = [];
+    player.employees = [];
+    player.loans = [];
+    player.debt = 0;
+    player.cash = -1;
+    player.cashNegativeDays = 119;
+
+    const engine = new GameEngine(world);
+    engine.stepDays(2);
+
+    expect(player.cash).toBeLessThan(0);
+    expect(player.cashNegativeDays).toBe(121);
+    expect(player.bankrupt).toBe(false);
+  });
+});
+
+describe('acquisition boundaries', () => {
+  it('rejects an acquisition one won short of price plus inherited overdraft, then accepts the exact amount', () => {
+    const world = makeWorld();
+    const acquirer = playerOf(world);
+    const target = world.companies.find((company) => !company.isPlayer && !company.bankrupt);
+    if (!target) throw new Error('target missing');
+    target.cash = -5_000_000_000;
+    const price = acquisitionPrice(target, world);
+    const overdraft = 5_000_000_000;
+    const required = price + overdraft;
+    acquirer.loans = [];
+    acquirer.debt = 0;
+    acquirer.cash = required - 1;
+
+    expect(canAcquire(acquirer, target, world).ok).toBe(false);
+    expect(acquireCompany(acquirer, target, world).ok).toBe(false);
+    expect(target.bankrupt).toBe(false);
+    expect(acquirer.cash).toBe(required - 1);
+
+    acquirer.cash = required;
+    const result = acquireCompany(acquirer, target, world);
+    expect(result.ok).toBe(true);
+    expect(target.bankrupt).toBe(true);
+    expect(target.bankruptDay).toBe(world.clock.day);
+    expect(acquirer.cash).toBeCloseTo(0, 0);
+  });
+
+  it('assumes target debt and rejects bankrupt, self and player targets', () => {
+    const world = makeWorld();
+    const acquirer = playerOf(world);
+    const target = world.companies.find((company) => !company.isPlayer && !company.bankrupt);
+    if (!target) throw new Error('target missing');
+    target.loans = [];
+    target.debt = 10_000_000_000;
+    const beforeDebt = acquirer.debt;
+    acquirer.cash = 1_000_000_000_000;
+
+    expect(acquireCompany(acquirer, target, world).ok).toBe(true);
+    expect(acquirer.debt - beforeDebt).toBeCloseTo(10_000_000_000, 0);
+    expect(acquirer.loans.some((loan) => loan.balance === 10_000_000_000)).toBe(true);
+    expect(target.debt).toBe(0);
+
+    const rival = world.companies.find((company) => !company.isPlayer && !company.bankrupt && company.ai);
+    if (!rival) throw new Error('rival missing');
+    expect(canAcquire(rival, rival, world).ok).toBe(false);
+    expect(canAcquire(rival, acquirer, world).ok).toBe(false);
+
+    const bankruptTarget = world.companies.find((company) => !company.isPlayer && !company.bankrupt && company.id !== rival.id);
+    if (!bankruptTarget) throw new Error('second target missing');
+    bankruptTarget.bankrupt = true;
+    expect(canAcquire(acquirer, bankruptTarget, world).ok).toBe(false);
+
+    rival.bankrupt = true;
+    const healthyTarget = world.companies.find((company) => !company.isPlayer && !company.bankrupt);
+    if (!healthyTarget) throw new Error('healthy target missing');
+    expect(canAcquire(rival, healthyTarget, world).ok).toBe(false);
   });
 });

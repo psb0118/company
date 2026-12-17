@@ -254,4 +254,72 @@ describe('autonomous competitor decisions', () => {
     expect(world.rngState).toBe(rngAfterFirstCheck);
   });
 
+  it('runs an AI decision only when due and does not repeat it on the same day', () => {
+    const world = makeWorld();
+    const company = aiCompanies(world)[0];
+    if (!company?.ai) throw new Error('AI company missing');
+    world.clock.day = 45;
+    for (const other of aiCompanies(world)) {
+      if (other.ai) other.ai.nextDecisionDay = 1_000;
+    }
+    company.ai.nextDecisionDay = 46;
+    company.ai.lastDecisionDay = 0;
+
+    runAIDecisions(world);
+    expect(company.ai.lastDecisionDay).toBe(0);
+    expect(company.ai.nextDecisionDay).toBe(46);
+
+    world.clock.day = 46;
+    runAIDecisions(world);
+    expect(company.ai.lastDecisionDay).toBe(46);
+    const nextDecisionDay = company.ai.nextDecisionDay ?? 0;
+    expect(nextDecisionDay - 46).toBeGreaterThanOrEqual(30);
+    expect(nextDecisionDay - 46).toBeLessThanOrEqual(38);
+
+    const rngAfterDecision = world.rngState;
+    runAIDecisions(world);
+    expect(company.ai.lastDecisionDay).toBe(46);
+    expect(company.ai.nextDecisionDay).toBe(nextDecisionDay);
+    expect(world.rngState).toBe(rngAfterDecision);
+  });
+
+  it('schedules the next AI decision 30 to 38 days later by aggression', () => {
+    const intervalFor = (aggression: number): number => {
+      const world = makeWorld();
+      const company = aiCompanies(world)[0];
+      if (!company?.ai) throw new Error('AI company missing');
+      world.clock.day = 45;
+      for (const other of aiCompanies(world)) {
+        if (other.ai) other.ai.nextDecisionDay = 1_000;
+      }
+      company.ai.personality = 'balanced';
+      company.ai.aggression = aggression;
+      company.ai.nextDecisionDay = 45;
+      runAIDecisions(world);
+      return (company.ai.nextDecisionDay ?? 0) - 45;
+    };
+
+    expect(intervalFor(0)).toBe(38);
+    expect(intervalFor(1)).toBe(30);
+  });
+
+  it('skips bankrupt competitors and leaves their schedule untouched', () => {
+    const world = makeWorld();
+    const company = aiCompanies(world)[0];
+    if (!company?.ai) throw new Error('AI company missing');
+    world.clock.day = 45;
+    for (const other of aiCompanies(world)) {
+      if (other.ai) other.ai.nextDecisionDay = 1_000;
+    }
+    company.ai.nextDecisionDay = 45;
+    company.bankrupt = true;
+    company.bankruptDay = 12;
+
+    runAIDecisions(world);
+
+    expect(company.bankrupt).toBe(true);
+    expect(company.bankruptDay).toBe(12);
+    expect(company.ai.lastDecisionDay).toBe(0);
+    expect(company.ai.nextDecisionDay).toBe(45);
+  });
 });
