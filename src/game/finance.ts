@@ -139,7 +139,7 @@ export function creditRatingOf(company: Company, world: WorldState): CreditRatin
   if (company.bankrupt) return 'D';
   const equity = Math.max(1, equityValue(company, world));
   const scale = Math.max(equity, valuationOf(company, world) * 0.35);
-  const debtRatio = company.debt / equity;
+  const debtRatio = totalLiabilities(company) / equity;
   const recent = company.monthly.slice(-12);
   const income = recent.length > 0 ? sum(recent.map((record) => record.netIncome)) : company.lastMonthlyNetIncome * 12;
   const currentAnnualInterest = annualInterest(company, world);
