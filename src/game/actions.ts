@@ -235,10 +235,14 @@ export function discontinueProduct(world: WorldState, productId: string): Action
   const product = company.products.find((item) => item.id === productId && item.status === 'active');
   if (!product) return fail('판매 중인 제품을 찾을 수 없습니다.');
   if (activeProducts(company).length <= 1) return fail('마지막 제품은 단종할 수 없습니다.');
-  const salvage = product.inventoryUnits * productUnitCost(company, product, world) * 0.35;
+  const inventoryCostBasis = Number.isFinite(product.inventoryCostBasis)
+    ? Math.max(0, product.inventoryCostBasis ?? 0)
+    : product.inventoryUnits * productUnitCost(company, product, world);
+  const salvage = inventoryCostBasis * 0.35;
   addCash(company, salvage, 'sale-asset', `${product.name} 재고 처분`, world.clock.day);
   product.status = 'discontinued';
   product.inventoryUnits = 0;
+  product.inventoryCostBasis = 0;
   addNews(world, 'company', `${company.name}, ${product.name} 단종`, '제품 라인을 정리하고 재고를 처분했습니다.', 1);
   return ok(`${product.name}을(를) 단종했습니다. 재고 처분으로 ${(salvage / 1e8).toFixed(2)}억원을 회수했습니다.`);
 }
