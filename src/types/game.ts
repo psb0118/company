@@ -185,7 +185,13 @@ export interface AIProfile {
   preferredStrategy: StrategyId;
   aggression: number;
   lastDecisionDay: number;
+  nextDecisionDay?: number;
   targetIndustry: IndustryId | null;
+  strategyCandidate?: StrategyId;
+  strategyCandidateSinceDay?: number;
+  strategyChangedDay?: number;
+  crisisStage?: number;
+  lastRestructureDay?: number;
 }
 
 export interface Company {
