@@ -1,6 +1,6 @@
 import type { Company, Employee, WorldState } from '../types/game';
 import { managementCapacity } from './employees';
-import { addCash, syncDebt, valuationOf } from './finance';
+import { addCash, productUnitCost, syncDebt, valuationOf } from './finance';
 import { addNews } from './news';
 import { clamp, makeId } from './rng';
 
@@ -14,7 +14,10 @@ export function canAcquire(acquirer: Company, target: Company, world: WorldState
   if (target.bankrupt) return { ok: false, reason: '이미 파산한 기업입니다.' };
   if (acquirer.id === target.id) return { ok: false, reason: '자기 자신을 인수할 수 없습니다.' };
   const price = acquisitionPrice(target, world);
-  if (acquirer.cash < price) return { ok: false, reason: `인수 자금이 부족합니다. 필요: ${(price / 1e8).toFixed(0)}억원` };
+  const inheritedOverdraft = Math.max(0, -target.cash);
+  if (acquirer.cash < price + inheritedOverdraft) {
+    return { ok: false, reason: `인수 대금과 승계 당좌차월을 감당할 현금이 부족합니다. 필요: ${((price + inheritedOverdraft) / 1e8).toFixed(0)}억원` };
+  }
   return { ok: true };
 }
 
@@ -55,7 +58,10 @@ export function acquireCompany(acquirer: Company, target: Company, world: WorldS
       id: makeId('prod'),
       brand: acquirer.brand * 0.7 + product.brand * 0.3,
       productionShare: 1,
-      inventoryUnits: 0,
+      inventoryUnits: Math.max(0, product.inventoryUnits),
+      inventoryCostBasis: Number.isFinite(product.inventoryCostBasis)
+        ? Math.max(0, product.inventoryCostBasis ?? 0)
+        : Math.max(0, product.inventoryUnits) * productUnitCost(target, product, world),
       soldUnits: 0,
       revenueTotal: 0,
       costTotal: 0,
@@ -64,7 +70,9 @@ export function acquireCompany(acquirer: Company, target: Company, world: WorldS
   }
 
   acquirer.facilities = [...acquirer.facilities, ...target.facilities];
-  acquirer.cash += Math.max(0, target.cash);
+  if (target.cash !== 0) {
+    addCash(acquirer, target.cash, 'acquisition', `${target.name} 인수 현금 승계`, world.clock.day);
+  }
   acquirer.patents += target.patents;
   acquirer.tech = clamp(acquirer.tech * 0.75 + target.tech * 0.25, 0, 100);
   acquirer.brand = clamp(acquirer.brand + Math.min(4, target.brand * 0.12), 0, 99);

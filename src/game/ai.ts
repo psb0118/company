@@ -218,8 +218,13 @@ function maybeExitBusiness(world: WorldState, company: Company): void {
   if (candidates.length === 0) return;
   if (rand(world) > 0.3) return;
   const product = candidates[0];
+  const inventoryCostBasis = Number.isFinite(product.inventoryCostBasis)
+    ? Math.max(0, product.inventoryCostBasis ?? 0)
+    : Math.max(0, product.inventoryUnits) * productUnitCost(company, product, world);
+  company.currentMonth.other += inventoryCostBasis;
   product.status = 'discontinued';
   product.inventoryUnits = 0;
+  product.inventoryCostBasis = 0;
   addNews(world, 'market', `${company.name}, ${product.name} 사업 철수`, '수익성이 낮은 제품 라인을 정리했습니다.', 1);
 }
 

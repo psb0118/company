@@ -77,9 +77,10 @@ export function updateEconomyMonthly(world: WorldState): void {
     const def = INDUSTRIES[industryId];
     const state = world.industries[industryId];
     const noise = randRange(world, -0.012, 0.012);
-    const growth = clamp(economy.gdpGrowth * 0.32 * def.growthBeta + noise + randRange(world, -0.004, 0.004), -0.12, 0.16);
+    // GDP growth is stored in percentage points; industry growth is a decimal fraction.
+    const growth = clamp((economy.gdpGrowth / 100) * 0.32 * def.growthBeta + noise + randRange(world, -0.004, 0.004), -0.12, 0.16);
     state.growthRate = growth;
-    state.marketSize = Math.max(1e12, state.marketSize * (1 + growth / 12));
+    // Market size compounds daily in GameEngine; monthly close only refreshes the growth rate.
     state.demandIndex = clamp(0.7 + economy.consumerConfidence / 140, 0.5, 1.4);
     state.avgPrice = def.referencePrice * (1 + economy.inflation / 100) * clamp(1 + randRange(world, -0.015, 0.015), 0.9, 1.1);
   }
