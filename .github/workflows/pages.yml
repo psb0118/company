@@ -35,6 +35,15 @@ jobs:
       - name: Build the Pages bundle
         run: npm run build:pages
 
+      - name: Upload generated Pages bundle for inspection
+        uses: actions/upload-artifact@v4
+        with:
+          name: pages-build-${{ github.sha }}
+          path: |
+            index.html
+            site/
+          retention-days: 1
+
       - name: Fail when the committed bundle is stale
         run: |
           if [ -n "$(git status --porcelain -- index.html site)" ]; then
