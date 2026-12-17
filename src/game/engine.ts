@@ -90,7 +90,8 @@ export class GameEngine {
   private updateIndustriesDaily(world: WorldState): void {
     for (const industryId of INDUSTRY_IDS) {
       const state = world.industries[industryId];
-      state.marketSize = Math.max(1e12, state.marketSize * (1 + state.growthRate / 360));
+      // growthRate is an effective annual rate; convert it to an equivalent daily compound rate.
+      state.marketSize = Math.max(1e12, state.marketSize * Math.pow(1 + state.growthRate, 1 / 360));
       state.demandIndex = clamp(0.7 + world.economy.consumerConfidence / 140, 0.5, 1.4);
     }
   }
