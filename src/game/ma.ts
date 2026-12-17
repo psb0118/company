@@ -1,6 +1,6 @@
 import type { Company, Employee, WorldState } from '../types/game';
 import { managementCapacity } from './employees';
-import { addCash, syncDebt, valuationOf } from './finance';
+import { addCash, productUnitCost, syncDebt, valuationOf } from './finance';
 import { addNews } from './news';
 import { clamp, makeId } from './rng';
 
@@ -55,8 +55,10 @@ export function acquireCompany(acquirer: Company, target: Company, world: WorldS
       id: makeId('prod'),
       brand: acquirer.brand * 0.7 + product.brand * 0.3,
       productionShare: 1,
-      inventoryUnits: 0,
-      inventoryCostBasis: 0,
+      inventoryUnits: Math.max(0, product.inventoryUnits),
+      inventoryCostBasis: Number.isFinite(product.inventoryCostBasis)
+        ? Math.max(0, product.inventoryCostBasis ?? 0)
+        : Math.max(0, product.inventoryUnits) * productUnitCost(target, product, world),
       soldUnits: 0,
       revenueTotal: 0,
       costTotal: 0,
