@@ -60,9 +60,6 @@ export class GameEngine {
       sellProducts(company, world);
     }
 
-    // Competitors make independent decisions on staggered schedules.
-    runAIDecisions(world);
-
     // Existing effects apply for the full current day before their remaining duration decreases.
     decayEffects(world);
     this.checkPlayerDistress();
@@ -73,6 +70,9 @@ export class GameEngine {
     if (day % 360 === 0) {
       this.annualSettlement();
     }
+
+    // Competitors make independent decisions after financial statements close.
+    runAIDecisions(world);
 
     maybeRunDailyEvent(world);
 
