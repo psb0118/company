@@ -71,6 +71,9 @@ export class GameEngine {
       this.annualSettlement();
     }
 
+    // Competitors make independent decisions after financial statements close.
+    runAIDecisions(world);
+
     maybeRunDailyEvent(world);
 
     world.stats.daysSimulated += 1;
@@ -149,7 +152,7 @@ export class GameEngine {
       company.lastMonthlyNetIncome = company.monthly[company.monthly.length - 1]?.netIncome ?? company.lastMonthlyNetIncome;
     }
 
-    runAIDecisions(world);
+    // AI decisions run once per simulated day in stepDay(), after settlement.
     updateEconomyMonthly(world);
     maybeRunMonthlyEvent(world);
 
@@ -331,8 +334,7 @@ export function reconcileWorld(world: WorldState): WorldState {
     effect.productionMultiplier = Number.isFinite(effect.productionMultiplier) ? effect.productionMultiplier : 1;
     effect.demandMultiplier = Number.isFinite(effect.demandMultiplier) ? effect.demandMultiplier : 1;
     effect.costMultiplier = Number.isFinite(effect.costMultiplier) ? effect.costMultiplier : 1;
-    // Older saves stored rate-event deltas as percentage points (0.3 / -0.2).
-    // Current calculations use decimal annual-rate fractions (0.003 / -0.002).
+    // Migrate legacy persisted rate-event deltas to decimal annual-rate units.
     if (Number.isFinite(effect.interestDelta) && Math.abs(effect.interestDelta) > 0.05) {
       effect.interestDelta /= 100;
     }
