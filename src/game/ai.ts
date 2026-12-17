@@ -289,8 +289,6 @@ function handleSolvency(world: WorldState, company: Company): void {
     return;
   }
 
-  const elapsedDays = Math.max(1, world.clock.day - (profile.lastDecisionDay ?? world.clock.day - AI_DECISION_BASE_DAYS));
-  company.cashNegativeDays = (company.cashNegativeDays ?? 0) + elapsedDays;
   const limit = borrowingLimit(company, world);
   const need = Math.abs(company.cash) + monthlyRevenue(company) * 0.3 + 5_000_000_000;
   if (limit >= 100_000_000) {
@@ -308,6 +306,19 @@ function handleSolvency(world: WorldState, company: Company): void {
   reduceCostsForCrisis(world, company, stage);
   if (company.cashNegativeDays >= 120 && company.cash < -5_000_000_000) {
     declareBankruptcy(company, world);
+  }
+}
+
+/** Updates consecutive negative-cash days once per simulated day, not once per AI decision. */
+export function updateAICashDistress(world: WorldState): void {
+  for (const company of world.companies) {
+    if (company.isPlayer || company.bankrupt || !company.ai) continue;
+    if (company.cash < 0) {
+      company.cashNegativeDays = (company.cashNegativeDays ?? 0) + 1;
+    } else {
+      company.cashNegativeDays = 0;
+      company.ai.crisisStage = 0;
+    }
   }
 }
 
@@ -551,6 +562,15 @@ export function runAIDecisions(world: WorldState): void {
     runCompanyDecision(world, company);
   }
   maybeFoundNewEntrant(world);
+
+  // Give a company one final scheduled decision (including a possible rescue loan)
+  // before removing it once its 120 consecutive negative-cash days have elapsed.
+  for (const company of world.companies) {
+    if (!company.isPlayer && !company.bankrupt && company.ai &&
+      company.cashNegativeDays >= 120 && company.cash < -5_000_000_000) {
+      declareBankruptcy(company, world);
+    }
+  }
 }
 
 export function aiPortfolioSummary(company: Company): Array<{ industry: IndustryId; products: number }> {
