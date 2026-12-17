@@ -8,6 +8,7 @@ import { makeId } from './rng';
 const GRID_MIN = -32;
 const GRID_MAX = 32;
 const GRID_STEP = 8;
+const MAX_GRID_RING = 5;
 const MAX_FACILITIES_PER_COMPANY = 24;
 const MAX_PER_TYPE: Record<FacilityType, number> = {
   hq: 1,
@@ -33,14 +34,26 @@ export function allocatePosition(world: WorldState): { x: number; z: number } {
       used.add(`${Math.round(facility.x)}:${Math.round(facility.z)}`);
     }
   }
-  for (let ring = 0; ring < 8; ring += 1) {
-    for (let x = GRID_MIN + ring * GRID_STEP; x <= GRID_MAX - ring * GRID_STEP; x += GRID_STEP) {
-      for (let z = GRID_MIN + ring * GRID_STEP; z <= GRID_MAX - ring * GRID_STEP; z += GRID_STEP) {
+  // Preserve the original 9x9 layout first, then fill outward in non-overlapping rings.
+  for (let ring = 0; ring <= MAX_GRID_RING; ring += 1) {
+    const min = GRID_MIN - ring * GRID_STEP;
+    const max = GRID_MAX + ring * GRID_STEP;
+    const previousMin = min + GRID_STEP;
+    const previousMax = max - GRID_STEP;
+    for (let x = min; x <= max; x += GRID_STEP) {
+      for (let z = min; z <= max; z += GRID_STEP) {
+        if (
+          ring > 0 &&
+          x >= previousMin &&
+          x <= previousMax &&
+          z >= previousMin &&
+          z <= previousMax
+        ) continue;
         if (!used.has(`${x}:${z}`)) return { x, z };
       }
     }
   }
-  return { x: GRID_MIN, z: GRID_MIN };
+  throw new Error('도시 건물 배치 공간이 가득 찼습니다.');
 }
 
 export function facilityBuildCost(type: FacilityType, level = 1): number {
