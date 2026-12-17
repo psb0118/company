@@ -56,6 +56,7 @@ export function acquireCompany(acquirer: Company, target: Company, world: WorldS
       brand: acquirer.brand * 0.7 + product.brand * 0.3,
       productionShare: 1,
       inventoryUnits: 0,
+      inventoryCostBasis: 0,
       soldUnits: 0,
       revenueTotal: 0,
       costTotal: 0,
