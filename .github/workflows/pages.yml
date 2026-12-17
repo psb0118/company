@@ -1,0 +1,76 @@
+name: Pages bundle check
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: pages-check-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    name: Verify committed Pages bundle
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+
+      - name: Use Node.js 22
+        uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci --no-audit --no-fund
+
+      - name: Build the Pages bundle
+        run: npm run build:pages
+
+      - name: Refresh Pages bundle on main
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        run: |
+          if [ -n "$(git status --porcelain -- index.html site)" ]; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add index.html site
+            git commit -m "chore: refresh Pages bundle [skip ci]"
+            git push origin HEAD:main
+          fi
+
+      - name: Refresh Pages bundle on the pull request branch
+        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+        env:
+          PR_BRANCH: ${{ github.event.pull_request.head.ref }}
+          BASE_BRANCH: ${{ github.event.pull_request.base.ref }}
+        run: |
+          git fetch origin "$PR_BRANCH"
+          git checkout --detach FETCH_HEAD
+          git fetch origin "$BASE_BRANCH"
+          git merge --no-edit FETCH_HEAD
+          npm run build:pages
+          if [ -n "$(git status --porcelain -- index.html site)" ]; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add index.html site
+            git commit -m "chore: refresh Pages bundle"
+            git push origin "HEAD:refs/heads/$PR_BRANCH"
+          fi
+
+      - name: Fail when the committed bundle is stale
+        run: |
+          if [ -n "$(git status --porcelain -- index.html site)" ]; then
+            echo "The committed GitHub Pages bundle does not match the build."
+            git status --short -- index.html site
+            echo "::error title=Stale GitHub Pages bundle::Run 'npm run build:pages' and commit index.html and site/. Firebase values live in public/firebase-config.js, so no secrets are needed."
+            exit 1
+          fi
+          echo "The committed Pages bundle matches the build."
