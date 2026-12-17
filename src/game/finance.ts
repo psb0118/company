@@ -188,7 +188,7 @@ export function borrowingLimit(company: Company, world: WorldState): number {
   if (company.bankrupt) return 0;
   const terms = ratingTerms(company.creditRating);
   const equity = Math.max(0, equityValue(company, world));
-  return Math.max(0, equity * terms.maxDebtRatio - company.debt);
+  return Math.max(0, equity * terms.maxDebtRatio - totalLiabilities(company));
 }
 
 export function loanInterestRate(company: Company, world: WorldState): number {
