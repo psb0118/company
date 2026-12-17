@@ -274,6 +274,13 @@ export function reconcileWorld(world: WorldState): WorldState {
   }
 
   for (const company of world.companies) {
+    company.employees = company.employees ?? [];
+    company.facilities = company.facilities ?? [];
+    company.research = company.research ?? [];
+    company.loans = company.loans ?? [];
+    company.ledger = company.ledger ?? [];
+    company.monthly = company.monthly ?? [];
+    company.annual = company.annual ?? [];
     company.products = (company.products ?? []).map((product) => ({
       ...product,
       dailyDemand: Number.isFinite(product.dailyDemand) ? product.dailyDemand : 0,
@@ -283,13 +290,6 @@ export function reconcileWorld(world: WorldState): WorldState {
         ? Math.max(0, product.inventoryCostBasis ?? 0)
         : Math.max(0, product.inventoryUnits) * productUnitCost(company, product, world),
     }));
-    company.employees = company.employees ?? [];
-    company.facilities = company.facilities ?? [];
-    company.research = company.research ?? [];
-    company.loans = company.loans ?? [];
-    company.ledger = company.ledger ?? [];
-    company.monthly = company.monthly ?? [];
-    company.annual = company.annual ?? [];
     company.cashNegativeDays = company.cashNegativeDays ?? 0;
     company.benefitsRate = company.benefitsRate ?? 0.08;
     company.dividendPayoutRate = company.dividendPayoutRate ?? 0.1;
