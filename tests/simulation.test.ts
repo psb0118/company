@@ -213,12 +213,34 @@ describe('company simulation', () => {
     for (const snapshot of Object.values(world.market)) {
       const trackedShare = snapshot.entries.reduce((total, entry) => total + entry.share, 0);
       const concentration = snapshot.entries.reduce((total, entry) => total + entry.share ** 2, 0);
+      const companyIds = snapshot.entries.map((entry) => entry.companyId);
       expect(Number.isFinite(trackedShare)).toBe(true);
       expect(trackedShare).toBeGreaterThanOrEqual(0);
       expect(trackedShare).toBeLessThanOrEqual(1.000001);
+      expect(trackedShare).toBeCloseTo(snapshot.totalShareTracked, 8);
+      expect(new Set(companyIds).size).toBe(companyIds.length);
+      expect(snapshot.entries.every((entry, index) => index === 0 || snapshot.entries[index - 1].share >= entry.share)).toBe(true);
       expect(Number.isFinite(concentration)).toBe(true);
       expect(concentration).toBeGreaterThanOrEqual(0);
-      expect(concentration).toBeLessThanOrEqual(1.000001);
+      expect(concentration).toBeLessThanOrEqual(trackedShare ** 2 + 1e-8);
+
+      for (const entry of snapshot.entries) {
+        const company = world.companies.find((item) => item.id === entry.companyId);
+        expect(company).toBeTruthy();
+        expect(company?.bankrupt).toBe(false);
+        const productShare = company?.products
+          .filter((product) => product.industry === snapshot.industry && product.status === 'active')
+          .reduce((total, product) => total + product.marketShare, 0) ?? 0;
+        expect(productShare).toBeCloseTo(entry.share, 8);
+      }
+    }
+
+    for (const company of world.companies.filter((item) => item.bankrupt)) {
+      expect(company.bankruptDay).not.toBeNull();
+      expect(company.cash).toBe(0);
+      expect(company.debt).toBe(0);
+      expect(company.employees).toHaveLength(0);
+      expect(company.products).toHaveLength(0);
     }
   });
 
