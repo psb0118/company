@@ -6,7 +6,7 @@ import { activeProducts, companyRelativeShare } from './market';
 import { departmentEffect, makeEmployee, managementCapacity, payrollMonthly, totalMonthlySalary } from './employees';
 import { borrowingLimit, productUnitCost, takeLoanFor, valuationOf, valuationOf as companyValuation } from './finance';
 import { productionCapacityValue } from './production';
-import { allocatePosition, buildFacility, facilitiesOf, facilityBuildCost, upgradeFacility } from './city';
+import { allocatePosition, facilitiesOf, facilityBuildCost, upgradeFacility } from './city';
 import { activeResearch, createProduct, startResearch } from './research';
 import { acquireCompany, aiAcquisition, canAcquire } from './ma';
 import { addCash } from './finance';
@@ -19,10 +19,6 @@ const AI_DECISION_BASE_DAYS = 30;
 
 function monthlyRevenue(company: Company): number {
   return activeProducts(company).reduce((total, product) => total + product.dailyDemand * product.price * 30, 0);
-}
-
-function distress(company: Company): boolean {
-  return company.cash < 0 || (company.lastMonthlyNetIncome < 0 && company.cash < monthlyRevenue(company) * 0.2);
 }
 
 function aggressionOf(company: Company): number {
@@ -369,7 +365,13 @@ export function foundAIEntrant(world: WorldState, industry: IndustryId): Company
   const initialCapital = randRange(world, 70_000_000_000, 150_000_000_000);
   const namePrefixes = ['네오', '오로라', '브릿지', '에버', '코어', '오픈', '유니온', '프론티어', '블루'];
   const nameSuffixes = ['랩스', '테크', '그룹', '솔루션', '파트너스', '웍스', '산업'];
-  const name = `${pick(world, namePrefixes)}${pick(world, nameSuffixes)}`;
+  const baseName = `${pick(world, namePrefixes)}${pick(world, nameSuffixes)}`;
+  let name = baseName;
+  let suffix = 2;
+  while (world.companies.some((company) => company.name === name)) {
+    name = `${baseName} ${suffix}`;
+    suffix += 1;
+  }
   const brand = randRange(world, 22, 42);
   const tech = randRange(world, 24, 48);
   const company: Company = {
