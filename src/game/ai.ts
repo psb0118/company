@@ -22,7 +22,12 @@ function monthlyRevenue(company: Company): number {
 }
 
 function aggressionOf(company: Company): number {
-  return clamp(company.ai?.aggression ?? company.ai?.riskAppetite ?? 0.5, 0, 1);
+  const profile = company.ai;
+  const base = clamp(profile?.aggression ?? profile?.riskAppetite ?? 0.5, 0, 1);
+  if (profile?.personality === 'aggressive') return Math.max(base, 0.72);
+  if (profile?.personality === 'cautious') return Math.min(base, 0.35);
+  if (profile?.personality === 'frugal') return Math.min(base, 0.5);
+  return base;
 }
 
 function ensureStaffing(world: WorldState, company: Company): void {
@@ -71,6 +76,7 @@ function adjustPrices(world: WorldState, company: Company): void {
     if (company.strategy === 'growth' || profile.preferredStrategy === 'growth') change -= 0.003 + aggression * 0.004;
     if (company.strategy === 'profit' || company.strategy === 'cost') change += 0.004;
     if (profile.personality === 'frugal') change += 0.004;
+    if (profile.personality === 'cautious') change += 0.002;
     if (profile.personality === 'aggressive') change -= 0.003;
     const minPrice = Math.max(unitCost * (1.06 + (1 - aggression) * 0.08), industry.referencePrice * 0.62);
     const maxPrice = industry.referencePrice * 1.9;
@@ -96,7 +102,15 @@ function adjustMarketing(world: WorldState, company: Company): void {
     brand: 0.065,
     cost: 0.012,
   };
-  const personalityRate = profile.personality === 'frugal' ? -0.012 : profile.personality === 'aggressive' ? 0.012 : 0;
+  const personalityRate = profile.personality === 'frugal'
+    ? -0.012
+    : profile.personality === 'cautious'
+      ? -0.006
+      : profile.personality === 'aggressive'
+        ? 0.012
+        : profile.personality === 'visionary'
+          ? 0.004
+          : 0;
   const riskRate = profile.riskAppetite * 0.018 + aggressionOf(company) * 0.012;
   const rate = clamp(strategyRate[company.strategy] + personalityRate + riskRate, 0.008, 0.09);
   company.marketingBudgetMonthly = clamp(revenue * rate * pressure, 20_000_000, 25_000_000_000);
