@@ -40,6 +40,7 @@ jobs:
           if [ -n "$(git status --porcelain -- index.html site)" ]; then
             echo "The committed GitHub Pages bundle does not match the build."
             git status --short -- index.html site
+            git diff --no-ext-diff --unified=0 -- site/assets/app.js | head -c 12000
             echo "::error title=Stale GitHub Pages bundle::Run 'npm run build:pages' and commit index.html and site/. Firebase values live in public/firebase-config.js, so no secrets are needed."
             exit 1
           fi
