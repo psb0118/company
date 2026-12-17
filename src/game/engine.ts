@@ -152,7 +152,7 @@ export class GameEngine {
       company.lastMonthlyNetIncome = company.monthly[company.monthly.length - 1]?.netIncome ?? company.lastMonthlyNetIncome;
     }
 
-    runAIDecisions(world);
+    // AI decisions run once per simulated day in stepDay(), after settlement.
     updateEconomyMonthly(world);
     maybeRunMonthlyEvent(world);
 
