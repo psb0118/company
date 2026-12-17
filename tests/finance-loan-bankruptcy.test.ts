@@ -141,7 +141,8 @@ describe('loan and solvency boundaries', () => {
   it('resets the continuous negative-cash counter when cash recovers', () => {
     const world = makeWorld();
     const player = playerOf(world);
-    player.cash = 0;
+    // Keep enough positive liquidity to cover the day's operating costs.
+    player.cash = 1_000_000_000_000;
     player.cashNegativeDays = 119;
     player.products = [];
     player.employees = [];
