@@ -239,7 +239,9 @@ export function discontinueProduct(world: WorldState, productId: string): Action
     ? Math.max(0, product.inventoryCostBasis ?? 0)
     : product.inventoryUnits * productUnitCost(company, product, world);
   const salvage = inventoryCostBasis * 0.35;
+  const writeOff = inventoryCostBasis - salvage;
   addCash(company, salvage, 'sale-asset', `${product.name} 재고 처분`, world.clock.day);
+  company.currentMonth.other += writeOff;
   product.status = 'discontinued';
   product.inventoryUnits = 0;
   product.inventoryCostBasis = 0;
