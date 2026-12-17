@@ -9,7 +9,7 @@ import { progressResearch } from './research';
 import { progressConstruction, cityDevelopmentIndex } from './city';
 import { decayEffects, maybeRunDailyEvent, maybeRunMonthlyEvent } from './events';
 import { updateEconomyDaily, updateEconomyMonthly } from './economy';
-import { runAIDecisions, declareBankruptcy } from './ai';
+import { runAIDecisions, updateAICashDistress, declareBankruptcy } from './ai';
 import { addNews } from './news';
 import { payHoldingDividends } from './holdings';
 import { clamp, monthLabel } from './rng';
@@ -59,6 +59,9 @@ export class GameEngine {
       if (company.bankrupt) continue;
       sellProducts(company, world);
     }
+
+    // AI liquidity stress is tracked after daily sales, independently of decision cadence.
+    updateAICashDistress(world);
 
     // Existing effects apply for the full current day before their remaining duration decreases.
     decayEffects(world);
