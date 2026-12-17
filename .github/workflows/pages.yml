@@ -32,11 +32,11 @@ jobs:
       - name: Install dependencies
         run: npm ci --no-audit --no-fund
 
-      - name: Build the Pages bundle
-        run: npm run build:pages
-
       - name: Preserve committed app bundle
         run: cp site/assets/app.js committed-app.js
+
+      - name: Build the Pages bundle
+        run: npm run build:pages
 
       - name: Upload generated Pages bundle for verification
         uses: actions/upload-artifact@v4
