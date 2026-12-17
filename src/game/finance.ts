@@ -254,7 +254,7 @@ export function performMonthlyClose(
     operatingProfit,
     netIncome,
     cashEnd: company.cash,
-    debtEnd: company.debt,
+    debtEnd: totalLiabilities(company),
     assetsEnd: totalAssets(company, world),
     equityEnd: equityValue(company, world),
     sharePrice: sharePriceOf(company, world),
