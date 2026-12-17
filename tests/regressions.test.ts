@@ -210,6 +210,20 @@ describe('corporate acquisition and city layout regression', () => {
     expect(result.ok).toBe(true);
     expect(acquirer.cash - beforeCash).toBeCloseTo(ledgerSum(acquirer) - beforeLedger, 0);
     expect(target.bankrupt).toBe(true);
+
+    const secondTarget = world.companies.find(
+      (company) => !company.isPlayer && !company.bankrupt && company.id !== target.id,
+    );
+    if (!secondTarget) throw new Error('second AI target missing');
+    secondTarget.cash = -3_000_000_000;
+    const cashBeforeNegativeTarget = acquirer.cash;
+    const ledgerBeforeNegativeTarget = ledgerSum(acquirer);
+    const negativeCashAcquisition = acquireCompany(acquirer, secondTarget, world);
+    expect(negativeCashAcquisition.ok).toBe(true);
+    expect(acquirer.cash - cashBeforeNegativeTarget).toBeCloseTo(
+      ledgerSum(acquirer) - ledgerBeforeNegativeTarget,
+      0,
+    );
   });
 
   it('allocates unique positions beyond the original 81 plots', () => {
