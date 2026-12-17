@@ -281,6 +281,9 @@ export function syncDebt(company: Company): void {
 
 export function takeLoanFor(company: Company, amount: number, world: WorldState): { ok: boolean; message: string } {
   if (company.bankrupt) return { ok: false, message: '파산한 기업은 대출을 받을 수 없습니다.' };
+  if (!Number.isFinite(amount) || amount <= 0) {
+    return { ok: false, message: '대출 금액이 올바르지 않습니다.' };
+  }
   company.creditRating = creditRatingOf(company, world);
   const limit = borrowingLimit(company, world);
   if (amount < 100_000_000) return { ok: false, message: '최소 대출 금액은 1억원입니다.' };
@@ -310,8 +313,10 @@ export function repayLoanFor(
 ): { ok: boolean; message: string } {
   const loan = company.loans.find((item) => item.id === loanId);
   if (!loan) return { ok: false, message: '대출을 찾을 수 없습니다.' };
+  if (!Number.isFinite(amount) || amount <= 0) {
+    return { ok: false, message: '상환 금액이 올바르지 않습니다.' };
+  }
   const pay = Math.min(amount, loan.balance);
-  if (pay <= 0) return { ok: false, message: '상환 금액이 올바르지 않습니다.' };
   if (company.cash < pay) return { ok: false, message: '상환할 현금이 부족합니다.' };
   addCash(company, -pay, 'repayment', '대출 상환', world.clock.day);
   loan.balance -= pay;
