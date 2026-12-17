@@ -3,6 +3,7 @@ import { createNewGame } from '../src/game/founding';
 import { GameEngine } from '../src/game/engine';
 import {
   borrowingLimit,
+  creditRatingOf,
   repayLoanFor,
   takeLoanFor,
 } from '../src/game/finance';
@@ -32,6 +33,7 @@ describe('loan and solvency boundaries', () => {
   it('accepts the exact borrowing limit and rejects one unit above it', () => {
     const exactWorld = makeWorld();
     const exactPlayer = playerOf(exactWorld);
+    exactPlayer.creditRating = creditRatingOf(exactPlayer, exactWorld);
     const exactLimit = borrowingLimit(exactPlayer, exactWorld);
     expect(exactLimit).toBeGreaterThan(100_000_000);
 
@@ -41,6 +43,7 @@ describe('loan and solvency boundaries', () => {
 
     const overLimitWorld = makeWorld();
     const overLimitPlayer = playerOf(overLimitWorld);
+    overLimitPlayer.creditRating = creditRatingOf(overLimitPlayer, overLimitWorld);
     const overLimit = borrowingLimit(overLimitPlayer, overLimitWorld) + 1;
     const overLimitResult = takeLoanFor(overLimitPlayer, overLimit, overLimitWorld);
     expect(overLimitResult.ok).toBe(false);
