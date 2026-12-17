@@ -68,7 +68,10 @@ export function produceForCompany(company: Company, world: WorldState): void {
     cashBudget -= cost;
     product.productionUnits = units;
     product.inventoryUnits += units;
-    product.inventoryCostBasis = Math.max(0, product.inventoryCostBasis ?? 0) + cost;
+    const previousInventoryCost = Number.isFinite(product.inventoryCostBasis)
+      ? Math.max(0, product.inventoryCostBasis ?? 0)
+      : Math.max(0, product.inventoryUnits - units) * unitCost;
+    product.inventoryCostBasis = previousInventoryCost + cost;
     company.currentMonth.unitsProduced += units;
     addCash(company, -cost, 'cogs', `${product.name} 생산 원가`, world.clock.day);
   }
