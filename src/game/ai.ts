@@ -289,13 +289,14 @@ function handleSolvency(world: WorldState, company: Company): void {
     return;
   }
 
-  company.cashNegativeDays = (company.cashNegativeDays ?? 0) + AI_DECISION_BASE_DAYS;
+  const elapsedDays = Math.max(1, world.clock.day - (profile.lastDecisionDay ?? world.clock.day - AI_DECISION_BASE_DAYS));
+  company.cashNegativeDays = (company.cashNegativeDays ?? 0) + elapsedDays;
   const limit = borrowingLimit(company, world);
   const need = Math.abs(company.cash) + monthlyRevenue(company) * 0.3 + 5_000_000_000;
   if (limit >= 100_000_000) {
     const loanAmount = Math.min(limit, Math.max(need, 100_000_000));
     const loan = takeLoanFor(company, loanAmount, world);
-    if (loan.ok) {
+    if (loan.ok && company.cash >= 0) {
       company.cashNegativeDays = 0;
       profile.crisisStage = 0;
       return;
@@ -515,6 +516,8 @@ export function foundAIEntrant(world: WorldState, industry: IndustryId): Company
 
 function maybeFoundNewEntrant(world: WorldState): void {
   if (world.clock.day <= 0 || world.clock.day % 90 !== 0) return;
+  if (world.lastAIEntrantCheckDay === world.clock.day) return;
+  world.lastAIEntrantCheckDay = world.clock.day;
   const activeAIs = world.companies.filter((company) => !company.isPlayer && !company.bankrupt);
   if (activeAIs.length >= MAX_ACTIVE_AI_COMPANIES) return;
   const counts = new Map<IndustryId, number>();
