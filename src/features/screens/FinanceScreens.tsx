@@ -158,7 +158,7 @@ export function FinanceScreen() {
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
         <Stat label="현금" value={`${moneyShort(company.cash)}원`} hint={`월 지출 ${moneyShort(monthlyBurden(company, world))}원`} tone={company.cash < 0 ? 'negative' : 'default'} />
         <Stat label="총자산" value={`${moneyShort(assets)}원`} hint={`재고 ${moneyShort(inventory)} · 시설 ${moneyShort(fixed)}`} />
-        <Stat label="부채 / 자본" value={`${moneyShort(company.debt)} / ${moneyShort(equity)}`} hint={`부채비율 ${equity > 0 ? ((company.debt / equity) * 100).toFixed(0) : '—'}%`} tone={company.debt > equity ? 'warning' : 'default'} />
+        <Stat label="부채 / 자본" value={`${moneyShort(liabilities)} / ${moneyShort(equity)}`} hint={`부채비율 ${equity > 0 ? ((liabilities / equity) * 100).toFixed(0) : '—'}%`} tone={liabilities > equity ? 'warning' : 'default'} />
         <Stat label="기업가치" value={`${moneyShort(valuation)}원`} hint={`신용 ${company.creditRating} · 주가 ${Math.round(sharePriceOf(company, world)).toLocaleString()}원`} tone="accent" />
       </div>
 
