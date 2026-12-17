@@ -78,6 +78,8 @@ export interface Product {
   techLevel: number;
   brand: number;
   inventoryUnits: number;
+  /** Total historical production cost carried by the units currently in inventory. */
+  inventoryCostBasis?: number;
   productionUnits: number;
   soldUnits: number;
   lostUnits: number;
