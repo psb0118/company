@@ -369,6 +369,8 @@ export interface WorldState {
   industries: Record<IndustryId, IndustryState>;
   companies: Company[];
   playerId: string;
+  /** Last simulation day on which the quarterly AI entrant roll was evaluated. */
+  lastAIEntrantCheckDay?: number;
   market: Record<IndustryId, MarketSnapshot>;
   news: NewsItem[];
   effects: ActiveEffect[];
