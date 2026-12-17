@@ -16,6 +16,9 @@ import { clamp, makeId, pick, rand, randRange } from './rng';
 const RESEARCH_TYPES = ['product', 'process', 'quality', 'cost', 'patent', 'innovation'] as const;
 const MAX_ACTIVE_AI_COMPANIES = 12;
 const AI_DECISION_BASE_DAYS = 30;
+const ENTRY_CANDIDATE_LIMIT = 4;
+const EMPTY_MARKET_SCORE_BONUS = 0.06;
+const EMPTY_MARKET_CHANCE_BONUS = 0.045;
 
 function monthlyRevenue(company: Company): number {
   return activeProducts(company).reduce((total, product) => total + product.dailyDemand * product.price * 30, 0);
@@ -525,6 +528,26 @@ export function foundAIEntrant(world: WorldState, industry: IndustryId): Company
   return company;
 }
 
+/** Scores how attractive an industry is for a new AI entrant. Lower scores rank first. */
+export function aiEntryAttractiveness(
+  world: WorldState,
+  industry: IndustryId,
+  activeCount: number,
+): { score: number; chanceBonus: number } {
+  const growth = clamp(world.industries[industry].growthRate, -0.08, 0.12);
+  const concentration = industryMarketConcentration(world, industry);
+  const emptyMarket = activeCount === 0;
+  const score =
+    activeCount * 0.12 -
+    growth * 0.6 -
+    concentration * 0.18 -
+    (emptyMarket ? EMPTY_MARKET_SCORE_BONUS : 0);
+  const chanceBonus = emptyMarket
+    ? EMPTY_MARKET_CHANCE_BONUS
+    : clamp((concentration - 0.1) * 0.05, 0, EMPTY_MARKET_CHANCE_BONUS);
+  return { score, chanceBonus };
+}
+
 function maybeFoundNewEntrant(world: WorldState): void {
   if (world.clock.day <= 0 || world.clock.day % 90 !== 0) return;
   if (world.lastAIEntrantCheckDay === world.clock.day) return;
@@ -534,20 +557,17 @@ function maybeFoundNewEntrant(world: WorldState): void {
   const counts = new Map<IndustryId, number>();
   for (const company of activeAIs) counts.set(company.industry, (counts.get(company.industry) ?? 0) + 1);
   const candidates = INDUSTRY_IDS
-    .map((industry) => ({
-      industry,
-      score:
-        (counts.get(industry) ?? 0) * 0.12 -
-        clamp(world.industries[industry].growthRate, -0.08, 0.12) * 0.6 -
-        industryMarketConcentration(world, industry) * 0.18,
-    }))
+    .map((industry) => {
+      const activeCount = counts.get(industry) ?? 0;
+      const { score, chanceBonus } = aiEntryAttractiveness(world, industry, activeCount);
+      return { industry, activeCount, score, chanceBonus };
+    })
     .sort((a, b) => a.score - b.score)
-    .slice(0, 4);
+    .slice(0, ENTRY_CANDIDATE_LIMIT);
   const chosen = pick(world, candidates);
-  const marketPressure = clamp((counts.get(chosen.industry) ?? 0) * 0.025, 0, 0.12);
+  const marketPressure = clamp(chosen.activeCount * 0.025, 0, 0.12);
   const growthBonus = clamp(world.industries[chosen.industry].growthRate * 0.35, -0.03, 0.04);
-  const concentrationBonus = clamp((industryMarketConcentration(world, chosen.industry) - 0.1) * 0.05, 0, 0.045);
-  const entryChance = clamp(0.2 + growthBonus - marketPressure + concentrationBonus, 0.08, 0.3);
+  const entryChance = clamp(0.2 + growthBonus - marketPressure + chosen.chanceBonus, 0.08, 0.3);
   if (rand(world) < entryChance) foundAIEntrant(world, chosen.industry);
 }
 

@@ -19,7 +19,8 @@ const BASE_CONFIG: FoundingConfig = {
   difficulty: 'normal',
 };
 
-const MEASUREMENT_SEEDS = [0.11, 0.37, 0.73];
+const MEASUREMENT_SEEDS = [0.11, 0.19, 0.29, 0.37, 0.41, 0.53, 0.61, 0.73, 0.83, 0.97];
+const TARGET_INDUSTRIES: IndustryId[] = ['manufacturing', 'construction', 'media', 'logistics'];
 const SIMULATION_YEARS = 10;
 const INITIAL_AI_COUNT = 7;
 
@@ -32,9 +33,10 @@ interface RunSummary {
   survivalRate: number;
   initialSurvivalRate: number;
   entrantSurvivalRate: number | null;
+  targetEntrants: number;
+  targetActive: number;
   topValuationShare: number;
   maxConcentration: number;
-  emptyIndustries: number;
   activeByIndustry: Record<IndustryId, number>;
 }
 
@@ -81,9 +83,10 @@ function summarize(world: ReturnType<typeof createNewGame>, difficulty: Difficul
     initialSurvivalRate: initialAI.length > 0 ? (initialAI.length - bankruptInitial.length) / initialAI.length : 0,
     entrantSurvivalRate:
       entrants.length > 0 ? (entrants.length - bankruptEntrants.length) / entrants.length : null,
+    targetEntrants: entrants.filter((company) => TARGET_INDUSTRIES.includes(company.industry)).length,
+    targetActive: active.filter((company) => TARGET_INDUSTRIES.includes(company.industry)).length,
     topValuationShare: totalValuation > 0 ? Math.max(...valuations) / totalValuation : 0,
     maxConcentration: Math.max(...INDUSTRY_IDS.map((industry) => industryMarketConcentration(world, industry))),
-    emptyIndustries: INDUSTRY_IDS.filter((industry) => activeByIndustry[industry] === 0).length,
     activeByIndustry,
   };
 }
@@ -106,10 +109,10 @@ describe('autonomous competitor balance', () => {
       const runs = summaries.filter((summary) => summary.difficulty === difficulty);
       return runs.reduce((total, summary) => total + pick(summary), 0) / runs.length;
     };
-    const ranges: Record<Difficulty, [number, number]> = {
-      easy: [0.65, 0.95],
-      normal: [0.45, 0.85],
-      hard: [0.25, 0.7],
+    const survivalRanges: Record<Difficulty, [number, number]> = {
+      easy: [0.55, 0.85],
+      normal: [0.5, 0.8],
+      hard: [0.4, 0.75],
     };
 
     for (const summary of summaries) {
@@ -118,14 +121,22 @@ describe('autonomous competitor balance', () => {
       expect(summary.activeAI).toBeGreaterThanOrEqual(3);
       expect(summary.activeAI + summary.bankruptAI).toBe(summary.initialAI + summary.entrants);
       expect(summary.initialSurvivalRate).toBeGreaterThanOrEqual(0.6);
-      expect(summary.survivalRate).toBeGreaterThanOrEqual(ranges[summary.difficulty][0]);
-      expect(summary.survivalRate).toBeLessThanOrEqual(ranges[summary.difficulty][1]);
+      expect(summary.survivalRate).toBeGreaterThanOrEqual(0.3);
+      expect(summary.survivalRate).toBeLessThanOrEqual(0.95);
       expect(summary.topValuationShare).toBeLessThanOrEqual(0.5);
       expect(summary.maxConcentration).toBeLessThanOrEqual(1);
       if (summary.entrantSurvivalRate !== null) {
         expect(summary.entrantSurvivalRate).toBeGreaterThanOrEqual(0);
         expect(summary.entrantSurvivalRate).toBeLessThanOrEqual(1);
       }
+    }
+
+    for (const difficulty of ['easy', 'normal', 'hard'] as Difficulty[]) {
+      const survival = average(difficulty, (summary) => summary.survivalRate);
+      expect(survival).toBeGreaterThanOrEqual(survivalRanges[difficulty][0]);
+      expect(survival).toBeLessThanOrEqual(survivalRanges[difficulty][1]);
+      expect(average(difficulty, (summary) => summary.targetEntrants)).toBeGreaterThanOrEqual(4);
+      expect(average(difficulty, (summary) => summary.targetActive)).toBeGreaterThanOrEqual(1);
     }
 
     const easySurvival = average('easy', (summary) => summary.survivalRate);
@@ -135,5 +146,5 @@ describe('autonomous competitor balance', () => {
     expect(normalSurvival).toBeGreaterThan(hardSurvival);
     expect(average('easy', (summary) => summary.topValuationShare)).toBeLessThanOrEqual(0.5);
     expect(average('hard', (summary) => summary.activeAI)).toBeGreaterThanOrEqual(3);
-  }, 60_000);
+  }, 240_000);
 });

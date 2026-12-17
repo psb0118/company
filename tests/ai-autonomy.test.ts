@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { createNewGame } from '../src/game/founding';
-import { runAIDecisions, foundAIEntrant, updateAICashDistress } from '../src/game/ai';
+import { runAIDecisions, foundAIEntrant, updateAICashDistress, aiEntryAttractiveness } from '../src/game/ai';
 import { GameEngine } from '../src/game/engine';
 import type { FoundingConfig } from '../src/types/game';
 import { rand } from '../src/game/rng';
@@ -235,6 +235,21 @@ describe('autonomous competitor decisions', () => {
     expect(world.clock.day).toBe(30);
     expect(company.cash).toBeLessThan(0);
     expect(company.cashNegativeDays).toBe(1);
+  });
+
+  it('does not penalize an empty industry against a single-company industry', () => {
+    const world = makeWorld();
+    world.industries.manufacturing.growthRate = 0.02;
+    world.industries.auto.growthRate = 0.02;
+    world.market.manufacturing.entries = [];
+    world.market.manufacturing.totalShareTracked = 0;
+    expect(world.companies.some((company) => !company.isPlayer && company.industry === 'auto' && !company.bankrupt)).toBe(true);
+
+    const empty = aiEntryAttractiveness(world, 'manufacturing', 0);
+    const singleCompany = aiEntryAttractiveness(world, 'auto', 1);
+
+    expect(empty.score).toBeLessThanOrEqual(singleCompany.score);
+    expect(empty.chanceBonus).toBeGreaterThanOrEqual(singleCompany.chanceBonus);
   });
 
   it('evaluates the quarterly startup roll only once per simulation day', () => {
