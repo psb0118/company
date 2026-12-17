@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { createNewGame } from '../src/game/founding';
 import { GameEngine } from '../src/game/engine';
-import { INDUSTRY_IDS } from '../src/game/constants';
+import { HISTORY_MONTHS, INDUSTRY_IDS } from '../src/game/constants';
 import { industryMarketConcentration } from '../src/game/market';
 import type { FoundingConfig } from '../src/types/game';
 
@@ -36,7 +36,7 @@ describe('long-term world simulation', () => {
 
     expect(world.clock.day).toBe(3600);
     expect(world.stats.daysSimulated).toBe(3600);
-    expect(world.economy.history.length).toBeGreaterThanOrEqual(100);
+    expect(world.economy.history).toHaveLength(HISTORY_MONTHS);
 
     const activeCompanies = world.companies.filter((company) => !company.bankrupt);
     const activeCompetitors = activeCompanies.filter((company) => !company.isPlayer);

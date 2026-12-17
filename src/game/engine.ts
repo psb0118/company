@@ -9,7 +9,7 @@ import { progressResearch } from './research';
 import { progressConstruction, cityDevelopmentIndex } from './city';
 import { decayEffects, maybeRunDailyEvent, maybeRunMonthlyEvent } from './events';
 import { updateEconomyDaily, updateEconomyMonthly } from './economy';
-import { runAIDecisions, declareBankruptcy } from './ai';
+import { runAIDecisions, updateAICashDistress, declareBankruptcy } from './ai';
 import { addNews } from './news';
 import { payHoldingDividends } from './holdings';
 import { clamp, monthLabel } from './rng';
@@ -70,6 +70,9 @@ export class GameEngine {
     if (day % 360 === 0) {
       this.annualSettlement();
     }
+
+    // Track AI liquidity after all daily and month-end cash movements, including tax settlement.
+    updateAICashDistress(world);
 
     // Competitors make independent decisions after financial statements close.
     runAIDecisions(world);
