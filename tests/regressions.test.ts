@@ -173,7 +173,7 @@ describe('economy and event regression', () => {
     state.growthRate = 0.12;
     const initial = state.marketSize;
     engine.stepDays(30);
-    expect(state.marketSize).toBeCloseTo(initial * Math.pow(1 + 0.12 / 360, 30), 0);
+    expect(state.marketSize).toBeCloseTo(initial * Math.pow(1 + 0.12, 30 / 360), 0);
   });
 });
 
