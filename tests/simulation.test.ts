@@ -176,6 +176,51 @@ describe('company simulation', () => {
     expect(player.loans.length).toBe(1);
   });
 
+  it('keeps the autonomous economy coherent for ten simulated years', () => {
+    const world = createNewGame(makeConfig({ initialCapital: 100_000_000_000 }));
+    // Fix the simulation RNG after world generation so this long-run scenario is repeatable.
+    world.rngState = 0x51a7c0de;
+    const player = playerOf(world);
+    addCash(player, 1_000_000_000_000_000, 'equity', '장기 시뮬레이션 완충 자금', world.clock.day);
+    const aiAtStart = world.companies.filter((company) => !company.isPlayer && !company.bankrupt);
+    aiAtStart.forEach((company, index) => {
+      if (company.ai) company.ai.nextDecisionDay = 1 + index * 3;
+    });
+
+    const engine = new GameEngine(world);
+    engine.stepDays(360 * 10);
+
+    expect(world.clock.day).toBe(3600);
+    expect(player.annual).toHaveLength(10);
+    const activeAI = world.companies.filter((company) => !company.isPlayer && !company.bankrupt);
+    expect(activeAI.length).toBeGreaterThan(0);
+    expect(activeAI.length).toBeLessThanOrEqual(12);
+    expect(world.companies.length).toBeGreaterThanOrEqual(aiAtStart.length + 1);
+
+    for (const company of world.companies) {
+      expect(Number.isFinite(company.cash)).toBe(true);
+      expect(Number.isFinite(company.debt)).toBe(true);
+      expect(Number.isFinite(company.brand)).toBe(true);
+      expect(company.employees.length).toBeGreaterThanOrEqual(0);
+      for (const product of company.products) {
+        expect(Number.isFinite(product.price)).toBe(true);
+        expect(Number.isFinite(product.inventoryUnits)).toBe(true);
+        expect(product.inventoryUnits).toBeGreaterThanOrEqual(0);
+      }
+    }
+
+    for (const snapshot of Object.values(world.market)) {
+      const trackedShare = snapshot.entries.reduce((total, entry) => total + entry.share, 0);
+      const concentration = snapshot.entries.reduce((total, entry) => total + entry.share ** 2, 0);
+      expect(Number.isFinite(trackedShare)).toBe(true);
+      expect(trackedShare).toBeGreaterThanOrEqual(0);
+      expect(trackedShare).toBeLessThanOrEqual(1.000001);
+      expect(Number.isFinite(concentration)).toBe(true);
+      expect(concentration).toBeGreaterThanOrEqual(0);
+      expect(concentration).toBeLessThanOrEqual(1.000001);
+    }
+  });
+
   it('runs five years without invalid numbers', () => {
     const world = createNewGame(makeConfig({ initialCapital: 100_000_000_000 }));
     const engine = new GameEngine(world);
