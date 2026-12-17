@@ -142,6 +142,7 @@ describe('autonomous competitor decisions', () => {
     const rngAfterFirstCheck = world.rngState;
     expect(world.lastAIEntrantCheckDay).toBe(90);
 
+    // A repeated call on the same day must not consume a second entrant-roll RNG sequence.
     runAIDecisions(world);
 
     expect(world.rngState).toBe(rngAfterFirstCheck);
