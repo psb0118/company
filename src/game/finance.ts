@@ -375,6 +375,6 @@ export function monthlyBurden(company: Company, world: WorldState): number {
   const marketing = company.marketingBudgetMonthly;
   const rnd = sum(company.research.filter((project) => !project.completed).map((project) => project.budgetMonthly));
   const upkeep = totalMonthlyUpkeep(company);
-  const interest = annualInterest(company) / 12;
+  const interest = annualInterest(company, world) / 12;
   return salaries + marketing + rnd + upkeep + interest;
 }
