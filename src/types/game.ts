@@ -185,7 +185,13 @@ export interface AIProfile {
   preferredStrategy: StrategyId;
   aggression: number;
   lastDecisionDay: number;
+  nextDecisionDay?: number;
   targetIndustry: IndustryId | null;
+  strategyCandidate?: StrategyId;
+  strategyCandidateSinceDay?: number;
+  strategyChangedDay?: number;
+  crisisStage?: number;
+  lastRestructureDay?: number;
 }
 
 export interface Company {
@@ -363,6 +369,8 @@ export interface WorldState {
   industries: Record<IndustryId, IndustryState>;
   companies: Company[];
   playerId: string;
+  /** Last simulation day on which the quarterly AI entrant roll was evaluated. */
+  lastAIEntrantCheckDay?: number;
   market: Record<IndustryId, MarketSnapshot>;
   news: NewsItem[];
   effects: ActiveEffect[];
