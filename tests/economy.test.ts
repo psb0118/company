@@ -1,7 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { createNewGame } from '../src/game/founding';
-import { updateEconomyDaily, updateEconomyMonthly } from '../src/game/economy';
+import { currentReferencePrice, updateEconomyDaily, updateEconomyMonthly } from '../src/game/economy';
 import { maybeRunMonthlyEvent } from '../src/game/events';
+import { productAttractiveness } from '../src/game/market';
+import { productUnitCost } from '../src/game/finance';
+import { setProductPrice } from '../src/game/actions';
 import { INDUSTRIES } from '../src/game/data/industries';
 import type { CyclePhase, FoundingConfig } from '../src/types/game';
 
@@ -77,9 +80,14 @@ describe('economy calibration', () => {
     expect(peak.inflation).toBeGreaterThan(recession.inflation);
   });
 
-  it('compounds average sale prices with monthly inflation instead of resetting them', () => {
+  it('compounds average and product sale prices with monthly inflation instead of resetting them', () => {
     const world = makeWorld();
     const referencePrice = INDUSTRIES.it.referencePrice;
+    const player = world.companies.find((company) => company.isPlayer);
+    if (!player) throw new Error('player missing');
+    const product = player.products.find((item) => item.status === 'active');
+    if (!product) throw new Error('active product missing');
+    const initialProductPrice = product.price;
     world.economy.inflation = 2.4;
     const initialPriceLevel = world.economy.priceLevel;
     expect(initialPriceLevel).toBe(1);
@@ -87,14 +95,48 @@ describe('economy calibration', () => {
     updateEconomyMonthly(world);
     const monthlyFactor = Math.pow(1.024, 1 / 12);
     expect(world.economy.priceLevel).toBeCloseTo(initialPriceLevel * monthlyFactor, 10);
+    expect(product.price / initialProductPrice).toBeCloseTo(monthlyFactor, 10);
+    expect(currentReferencePrice(world, 'it') / referencePrice).toBeCloseTo(world.economy.priceLevel, 10);
     expect(world.industries.it.avgPrice).toBeGreaterThanOrEqual(referencePrice * world.economy.priceLevel * 0.985);
     expect(world.industries.it.avgPrice).toBeLessThanOrEqual(referencePrice * world.economy.priceLevel * 1.015);
 
     for (let month = 1; month < 120; month += 1) updateEconomyMonthly(world);
-    expect(world.economy.priceLevel).toBeCloseTo(Math.pow(1.024, 10), 8);
+    const tenYearFactor = Math.pow(1.024, 10);
+    expect(world.economy.priceLevel).toBeCloseTo(tenYearFactor, 8);
     expect(world.economy.priceLevel).toBeGreaterThan(1.25);
+    expect(product.price / initialProductPrice).toBeCloseTo(tenYearFactor, 8);
+    expect(currentReferencePrice(world, 'it') / referencePrice).toBeCloseTo(tenYearFactor, 8);
     expect(world.industries.it.avgPrice).toBeGreaterThanOrEqual(referencePrice * world.economy.priceLevel * 0.985);
     expect(world.industries.it.avgPrice).toBeLessThanOrEqual(referencePrice * world.economy.priceLevel * 1.015);
+  });
+
+  it('connects price ranges, demand price ratios and unit costs to the current price level', () => {
+    const world = makeWorld();
+    const player = world.companies.find((company) => company.isPlayer);
+    if (!player) throw new Error('player missing');
+    const product = player.products.find((item) => item.status === 'active');
+    if (!product) throw new Error('active product missing');
+    const referencePrice = INDUSTRIES[product.industry].referencePrice;
+
+    world.economy.priceLevel = 2;
+    product.price = Math.round(referencePrice * 2);
+    const doubleAttractiveness = productAttractiveness(world, player, product);
+    const doubleCost = productUnitCost(player, product, world);
+    expect(currentReferencePrice(world, product.industry)).toBeCloseTo(referencePrice * 2, 6);
+
+    world.economy.priceLevel = 1;
+    product.price = referencePrice;
+    const baseAttractiveness = productAttractiveness(world, player, product);
+    const baseCost = productUnitCost(player, product, world);
+    expect(doubleAttractiveness).toBeCloseTo(baseAttractiveness, 8);
+    expect(doubleCost).toBeCloseTo(baseCost * 2, 6);
+
+    world.economy.priceLevel = 2;
+    const accepted = setProductPrice(world, product.id, Math.round(referencePrice * 4));
+    expect(accepted.ok).toBe(true);
+    const rejected = setProductPrice(world, product.id, Math.round(referencePrice * 5.22));
+    expect(rejected.ok).toBe(false);
+    expect(rejected.message).toContain('45%~260%');
   });
 
   it('triggers the rate-hike event only when inflation is above 2.5%', () => {

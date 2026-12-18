@@ -12,6 +12,7 @@ import { acquireCompany, aiAcquisition, canAcquire } from './ma';
 import { addCash } from './finance';
 import { addNews } from './news';
 import { clamp, makeId, pick, rand, randRange } from './rng';
+import { currentReferencePrice } from './economy';
 
 const RESEARCH_TYPES = ['product', 'process', 'quality', 'cost', 'patent', 'innovation'] as const;
 const MAX_ACTIVE_AI_COMPANIES = 12;
@@ -68,7 +69,7 @@ function adjustPrices(world: WorldState, company: Company): void {
   if (!profile) return;
   const aggression = aggressionOf(company);
   for (const product of activeProducts(company)) {
-    const industry = INDUSTRIES[product.industry];
+    const referencePrice = currentReferencePrice(world, product.industry);
     const inventoryDays = product.inventoryUnits / Math.max(1, product.dailyDemand);
     const stockout = product.lostUnits / Math.max(1, product.dailyDemand);
     const unitCost = productUnitCost(company, product, world);
@@ -81,8 +82,8 @@ function adjustPrices(world: WorldState, company: Company): void {
     if (profile.personality === 'frugal') change += 0.004;
     if (profile.personality === 'cautious') change += 0.002;
     if (profile.personality === 'aggressive') change -= 0.003;
-    const minPrice = Math.max(unitCost * (1.06 + (1 - aggression) * 0.08), industry.referencePrice * 0.62);
-    const maxPrice = industry.referencePrice * 1.9;
+    const minPrice = Math.max(unitCost * (1.06 + (1 - aggression) * 0.08), referencePrice * 0.62);
+    const maxPrice = referencePrice * 1.9;
     product.price = clamp(product.price * (1 + change), minPrice, maxPrice);
   }
 }
@@ -206,7 +207,7 @@ function maybeNewProduct(world: WorldState, company: Company): void {
     name: `${productNameSeed(world)} ${def.name.slice(0, 3)}`,
     industry,
     quality: clamp(46 + company.tech * 0.25 + randRange(world, 0, 8), 35, 90),
-    price: Math.round(def.referencePrice * randRange(world, 0.96, 1.15)),
+    price: Math.round(currentReferencePrice(world, industry) * randRange(world, 0.96, 1.15)),
     techLevel: clamp(company.tech + randRange(world, -4, 6), 10, 95),
   });
   company.products.push(product);
@@ -528,7 +529,7 @@ export function foundAIEntrant(world: WorldState, industry: IndustryId): Company
     name: randomProductName(industry, () => rand(world)),
     industry,
     quality: clamp(40 + tech * 0.45 + randRange(world, 0, 8), 35, 78),
-    price: Math.round(definition.referencePrice * randRange(world, 0.98, 1.12)),
+    price: Math.round(currentReferencePrice(world, industry) * randRange(world, 0.98, 1.12)),
     techLevel: clamp(tech + randRange(world, -3, 5), 10, 80),
   });
   product.inventoryUnits = 100;

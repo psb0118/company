@@ -19,6 +19,7 @@ import { acquisitionPrice, acquireCompany, canAcquire } from './ma';
 import { addNews } from './news';
 import { buildCostEstimate } from './estimates';
 import { clamp, makeId, randRange } from './rng';
+import { currentReferencePrice } from './economy';
 
 export function getPlayer(world: WorldState): Company | undefined {
   return world.companies.find((company) => company.isPlayer);
@@ -209,7 +210,7 @@ export function setProductPrice(world: WorldState, productId: string, price: num
   if (!company) return fail('경영할 수 있는 기업이 없습니다.');
   const product = company.products.find((item) => item.id === productId);
   if (!product) return fail('제품을 찾을 수 없습니다.');
-  const ref = INDUSTRIES[product.industry].referencePrice;
+  const ref = currentReferencePrice(world, product.industry);
   const cost = productUnitCost(company, product, world);
   if (!Number.isFinite(price) || price < ref * 0.45 || price > ref * 2.6) {
     return fail(`가격은 시장 기준가의 45%~260% 범위여야 합니다.`);
@@ -347,7 +348,7 @@ export function enterIndustry(world: WorldState, industry: IndustryId): ActionRe
     name: `${def.name.slice(0, 3)} 첫 제품`,
     industry,
     quality: clamp(38 + company.tech * 0.3, 30, 85),
-    price: Math.round(def.referencePrice * 1.0),
+    price: Math.round(currentReferencePrice(world, industry)),
     techLevel: clamp(company.tech * 0.8, 10, 90),
   });
   product.brand = company.brand * 0.9;
@@ -444,7 +445,7 @@ export function makeManualProduct(world: WorldState, industry: IndustryId): Prod
     name: `신제품 ${company.products.length + 1}`,
     industry,
     quality: 40 + company.tech * 0.3,
-    price: def.referencePrice,
+    price: currentReferencePrice(world, industry),
     techLevel: company.tech,
   });
   company.products.push(product);

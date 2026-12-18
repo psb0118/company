@@ -27,7 +27,7 @@ import {
   valuationOf,
 } from '../../game/finance';
 import { companyRelativeShare } from '../../game/market';
-import { economicOutlook } from '../../game/economy';
+import { currentReferencePrice, economicOutlook } from '../../game/economy';
 import { formatDate, formatNumber, moneyShort } from '../../game/rng';
 import {
   Badge,
@@ -509,7 +509,7 @@ export function MarketScreen() {
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
         <Stat label="시장 규모" value={`${moneyShort(state.marketSize)}원`} hint={`${def.name} 전체 시장`} />
         <Stat label="시장 성장률" value={`${(state.growthRate * 100).toFixed(2)}%`} hint="연간 기준 · 월별 갱신" tone={state.growthRate > 0.02 ? 'positive' : 'warning'} />
-        <Stat label="평균 판매가" value={`${moneyShort(state.avgPrice)}원`} hint={`기준가 ${moneyShort(def.referencePrice)}원`} />
+        <Stat label="평균 판매가" value={`${moneyShort(state.avgPrice)}원`} hint={`현재 기준가 ${moneyShort(currentReferencePrice(world, industry))}원`} />
         <Stat label="일일 시장 매출" value={`${moneyShort(snapshot?.dailyRevenue ?? 0)}원`} hint={`수요 지수 ${state.demandIndex.toFixed(2)}`} />
       </div>
 

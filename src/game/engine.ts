@@ -8,7 +8,7 @@ import { produceForCompany, sellProducts, updateBrandDaily } from './production'
 import { progressResearch } from './research';
 import { progressConstruction, cityDevelopmentIndex } from './city';
 import { decayEffects, maybeRunDailyEvent, maybeRunMonthlyEvent } from './events';
-import { updateEconomyDaily, updateEconomyMonthly } from './economy';
+import { currentReferencePrice, updateEconomyDaily, updateEconomyMonthly } from './economy';
 import { runAIDecisions, updateAICashDistress, declareBankruptcy } from './ai';
 import { addNews } from './news';
 import { payHoldingDividends } from './holdings';
@@ -339,7 +339,7 @@ export function reconcileWorld(world: WorldState): WorldState {
       logistics: 1,
     };
     for (const product of company.products) {
-      if (!Number.isFinite(product.price) || product.price <= 0) product.price = INDUSTRIES[product.industry].referencePrice;
+      if (!Number.isFinite(product.price) || product.price <= 0) product.price = currentReferencePrice(world, product.industry);
     }
   }
 

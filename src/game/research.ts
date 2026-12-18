@@ -5,6 +5,7 @@ import { clamp, makeId, rand, randRange } from './rng';
 import { builtLevels } from './production';
 import { addNews } from './news';
 import { addCash, productUnitCost } from './finance';
+import { currentReferencePrice } from './economy';
 
 export function researchSlots(company: Company): number {
   const labs = builtLevels(company, 'lab');
@@ -51,7 +52,7 @@ function completeResearch(company: Company, type: ResearchType, world: WorldStat
         name: project.productName,
         industry,
         quality,
-        price: Math.round(def.referencePrice * randRange(world, 0.95, 1.12)),
+        price: Math.round(currentReferencePrice(world, industry) * randRange(world, 0.95, 1.12)),
         techLevel: clamp(company.tech * 0.85 + 10, 10, 95),
       });
       company.products.push(newProduct);

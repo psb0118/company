@@ -12,7 +12,7 @@ import type {
 import { DEPARTMENT_META, DEPARTMENT_META as DEPTS, INDUSTRY_IDS, SAVE_VERSION, STRATEGY_META, TAX_RATE } from './constants';
 import { FACILITIES, INDUSTRIES } from './data/industries';
 import { COMPANY_COLORS, randomCity, randomPersonName, randomProductName } from './data/names';
-import { initializeEconomy } from './economy';
+import { currentReferencePrice, initializeEconomy } from './economy';
 import { makeEmployee } from './employees';
 import { createProduct } from './research';
 import { addCash, creditRatingOf, productUnitCost } from './finance';
@@ -217,7 +217,7 @@ export function createNewGame(config: FoundingConfig): WorldState {
     name: randomProductName(config.industry, rand),
     industry: config.industry,
     quality: industry.startQuality,
-    price: Math.round(industry.referencePrice * 1.02),
+    price: Math.round(currentReferencePrice(world, config.industry) * 1.02),
     techLevel: 26,
   });
   flagship.inventoryUnits = 180;
@@ -341,7 +341,7 @@ export function createNewGame(config: FoundingConfig): WorldState {
         name: randomProductName(seedDef.industry, rand),
         industry: seedDef.industry,
         quality: clamp(52 + rand() * 18 + ai.tech * 0.12, 40, 88),
-        price: Math.round(def.referencePrice * (0.94 + rand() * 0.18)),
+        price: Math.round(currentReferencePrice(world, seedDef.industry) * (0.94 + rand() * 0.18)),
         techLevel: clamp(ai.tech - 6 + rand() * 10, 20, 92),
       });
       product.brand = ai.brand * (0.8 + rand() * 0.3);

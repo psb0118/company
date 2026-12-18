@@ -3,6 +3,7 @@ import { INDUSTRY_IDS } from './constants';
 import { INDUSTRIES } from './data/industries';
 import { clamp, industryDemandModifier } from './rng';
 import { departmentEffect } from './employees';
+import { currentReferencePrice } from './economy';
 
 const OTHERS_WEIGHT: Record<IndustryId, number> = {
   it: 3000,
@@ -26,7 +27,7 @@ export function productAttractiveness(world: WorldState, company: Company, produ
   if (!industry) return 0;
   const effectiveBrand = product.brand * 0.45 + company.brand * 0.55;
   const effectiveTech = product.techLevel * 0.6 + company.tech * 0.4;
-  const priceRatio = clamp(product.price / industry.referencePrice, 0.35, 2.8);
+  const priceRatio = clamp(product.price / currentReferencePrice(world, product.industry), 0.35, 2.8);
   const qualityFactor = Math.pow(clamp(product.quality, 5, 100) / 50, 1.35);
   const brandFactor = Math.pow(clamp(effectiveBrand, 2, 100) / 50, 1.15);
   const techFactor = Math.pow(clamp(effectiveTech, 2, 100) / 50, 0.8);

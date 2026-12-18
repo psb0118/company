@@ -30,6 +30,7 @@ import { departmentEffect } from '../../game/employees';
 import { facilityBuildCost } from '../../game/city';
 import { inventoryValue, productUnitCost, totalMonthlyUpkeep } from '../../game/finance';
 import { formatNumber, moneyShort } from '../../game/rng';
+import { currentReferencePrice } from '../../game/economy';
 import {
   Badge,
   Button,
@@ -73,6 +74,7 @@ export function ProductsScreen() {
   const priceProduct = products.find((product) => product.id === priceTarget);
   const shareProduct = products.find((product) => product.id === shareTarget);
   const priceRef = priceProduct ? INDUSTRIES[priceProduct.industry] : null;
+  const priceReference = priceProduct ? currentReferencePrice(world, priceProduct.industry) : 0;
   const priceCost = priceProduct ? productUnitCost(company, priceProduct, world) : 0;
 
   return (
@@ -210,15 +212,15 @@ export function ProductsScreen() {
               </div>
               <div className="rounded-md border border-white/5 bg-white/[0.02] p-2">
                 <div className="text-[10px] text-slate-500">시장 기준가</div>
-                <div className="tabular text-xs text-slate-200">{moneyShort(priceRef.referencePrice)}원</div>
+                <div className="tabular text-xs text-slate-200">{moneyShort(priceReference)}원</div>
               </div>
             </div>
-            <Field label="판매 가격 (원)" hint={`허용 범위: ${moneyShort(priceRef.referencePrice * 0.45)} ~ ${moneyShort(priceRef.referencePrice * 2.6)}원`}>
+            <Field label="판매 가격 (원)" hint={`허용 범위: ${moneyShort(priceReference * 0.45)} ~ ${moneyShort(priceReference * 2.6)}원`}>
               <TextInput type="number" step={1000} value={priceValue} onChange={(event) => setPriceValue(Number(event.target.value))} />
             </Field>
             <div className="flex flex-wrap gap-2">
               {[0.9, 1, 1.1, 1.2].map((multiplier) => (
-                <Button key={multiplier} size="sm" variant="secondary" onClick={() => setPriceValue(Math.round(priceRef.referencePrice * multiplier))}>
+                <Button key={multiplier} size="sm" variant="secondary" onClick={() => setPriceValue(Math.round(priceReference * multiplier))}>
                   기준가 {multiplier === 1 ? '100%' : `${multiplier * 100}%`}
                 </Button>
               ))}

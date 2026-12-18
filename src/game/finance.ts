@@ -80,7 +80,7 @@ export function productUnitCost(company: Company, product: { baseCost: number; i
     (1 - clamp(company.costReduction, 0, 0.45)) *
     (1 - logisticsLevels * 0.008) *
     (1 - clamp((logisticsEffect - 0.5) * 0.03, 0, 0.04));
-  return Math.max(1, product.baseCost * costMultiplier);
+  return Math.max(1, product.baseCost * costMultiplier * Math.max(0.01, world.economy.priceLevel ?? 1));
 }
 
 export function inventoryValue(company: Company, world: WorldState): number {
