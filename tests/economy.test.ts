@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { createNewGame } from '../src/game/founding';
 import { updateEconomyDaily, updateEconomyMonthly } from '../src/game/economy';
 import { maybeRunMonthlyEvent } from '../src/game/events';
+import { INDUSTRIES } from '../src/game/data/industries';
 import type { CyclePhase, FoundingConfig } from '../src/types/game';
 
 const config: FoundingConfig = {
@@ -74,6 +75,26 @@ describe('economy calibration', () => {
     expect(recession.unemployment).toBeGreaterThan(expansion.unemployment);
     expect(recession.unemployment).toBeGreaterThan(peak.unemployment);
     expect(peak.inflation).toBeGreaterThan(recession.inflation);
+  });
+
+  it('compounds average sale prices with monthly inflation instead of resetting them', () => {
+    const world = makeWorld();
+    const referencePrice = INDUSTRIES.it.referencePrice;
+    world.economy.inflation = 2.4;
+    const initialPriceLevel = world.economy.priceLevel;
+    expect(initialPriceLevel).toBe(1);
+
+    updateEconomyMonthly(world);
+    const monthlyFactor = Math.pow(1.024, 1 / 12);
+    expect(world.economy.priceLevel).toBeCloseTo(initialPriceLevel * monthlyFactor, 10);
+    expect(world.industries.it.avgPrice).toBeGreaterThanOrEqual(referencePrice * world.economy.priceLevel * 0.985);
+    expect(world.industries.it.avgPrice).toBeLessThanOrEqual(referencePrice * world.economy.priceLevel * 1.015);
+
+    for (let month = 1; month < 120; month += 1) updateEconomyMonthly(world);
+    expect(world.economy.priceLevel).toBeCloseTo(Math.pow(1.024, 10), 8);
+    expect(world.economy.priceLevel).toBeGreaterThan(1.25);
+    expect(world.industries.it.avgPrice).toBeGreaterThanOrEqual(referencePrice * world.economy.priceLevel * 0.985);
+    expect(world.industries.it.avgPrice).toBeLessThanOrEqual(referencePrice * world.economy.priceLevel * 1.015);
   });
 
   it('triggers the rate-hike event only when inflation is above 2.5%', () => {

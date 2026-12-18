@@ -273,6 +273,7 @@ export interface EconomyState {
   exchangeRate: number;
   cycle: CyclePhase;
   cycleMonthsLeft: number;
+  priceLevel: number;
   history: EconomySnapshot[];
 }
 

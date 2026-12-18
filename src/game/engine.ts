@@ -280,6 +280,16 @@ export function reconcileWorld(world: WorldState): WorldState {
     }
   }
 
+  if (!Number.isFinite(world.economy.priceLevel) || world.economy.priceLevel <= 0) {
+    const averageRatio =
+      INDUSTRY_IDS.reduce((total, industryId) => {
+        const referencePrice = INDUSTRIES[industryId].referencePrice;
+        const price = world.industries[industryId].avgPrice;
+        return total + (Number.isFinite(price) && price > 0 ? price / referencePrice : 1);
+      }, 0) / INDUSTRY_IDS.length;
+    world.economy.priceLevel = clamp(averageRatio, 0.1, 10);
+  }
+
   for (const company of world.companies) {
     company.employees = company.employees ?? [];
     company.facilities = company.facilities ?? [];

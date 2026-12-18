@@ -112,6 +112,7 @@ export const WorldSchema = z
         exchangeRate: finite().positive(),
         cycle: z.enum(['expansion', 'peak', 'recession', 'trough']),
         cycleMonthsLeft: finite(),
+        priceLevel: finite().positive().optional(),
       })
       .passthrough(),
     industries: z.record(

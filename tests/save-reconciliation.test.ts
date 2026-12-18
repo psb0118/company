@@ -59,6 +59,20 @@ describe('save reconciliation regressions', () => {
     expect(world.effects[0].interestDelta).toBe(0.003);
   });
 
+  it('initializes a missing legacy price level once from current average prices', () => {
+    const world = makeWorld();
+    world.industries.it.avgPrice = world.industries.it.avgPrice * 1.04;
+    delete (world.economy as Partial<typeof world.economy>).priceLevel;
+
+    reconcileWorld(world);
+    expect(world.economy.priceLevel).toBeGreaterThan(1);
+    expect(Number.isFinite(world.economy.priceLevel)).toBe(true);
+    const reconciled = world.economy.priceLevel;
+
+    reconcileWorld(world);
+    expect(world.economy.priceLevel).toBe(reconciled);
+  });
+
   it('repairs missing legacy company counters and schedules AI decisions safely', () => {
     const world = makeWorld();
     const competitor = world.companies.find((company) => !company.isPlayer && company.ai);

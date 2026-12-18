@@ -36,6 +36,7 @@ export function initializeEconomy(world: WorldState): EconomyState {
     exchangeRate: 1320,
     cycle: phase,
     cycleMonthsLeft: 9,
+    priceLevel: 1,
     history: [],
   };
 }
@@ -83,6 +84,8 @@ export function updateEconomyMonthly(world: WorldState): void {
     addNews(world, 'economy', `세계 경제: ${labels[next]}`, `기준금리 ${economy.interestRate.toFixed(2)}%, 물가 상승률 ${economy.inflation.toFixed(1)}%.`, 3);
   }
 
+  economy.priceLevel = Math.max(0.01, (economy.priceLevel ?? 1) * Math.pow(Math.max(0.01, 1 + economy.inflation / 100), 1 / 12));
+
   for (const industryId of INDUSTRY_IDS) {
     const def = INDUSTRIES[industryId];
     const state = world.industries[industryId];
@@ -96,7 +99,7 @@ export function updateEconomyMonthly(world: WorldState): void {
     state.growthRate = growth;
     // Market size compounds daily in GameEngine; monthly close only refreshes the growth rate.
     state.demandIndex = clamp(0.7 + economy.consumerConfidence / 140, 0.5, 1.4);
-    state.avgPrice = def.referencePrice * (1 + economy.inflation / 100) * clamp(1 + randRange(world, -0.015, 0.015), 0.9, 1.1);
+    state.avgPrice = def.referencePrice * economy.priceLevel * clamp(1 + randRange(world, -0.015, 0.015), 0.9, 1.1);
   }
 
   const snapshot = {
