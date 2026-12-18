@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { createNewGame } from '../src/game/founding';
 import { GameEngine, reconcileWorld } from '../src/game/engine';
 import { annualInterest, equityValue, loanInterestRate, totalAssets, totalLiabilities } from '../src/game/finance';
-import { updateEconomyMonthly } from '../src/game/economy';
+import { industryGrowthRate, updateEconomyMonthly } from '../src/game/economy';
+import { INDUSTRIES } from '../src/game/data/industries';
 import { sellProducts } from '../src/game/production';
 import { acquireCompany } from '../src/game/ma';
 import { allocatePosition } from '../src/game/city';
@@ -112,13 +113,20 @@ describe('financial unit consistency', () => {
 });
 
 describe('economy and event regression', () => {
-  it('calculates industry growth from GDP percentage points as decimal rates', () => {
+  it('calculates nominal industry growth from GDP and inflation as decimal rates', () => {
+    expect(industryGrowthRate(2.8, 2.4, 1)).toBeCloseTo(1.028 * 1.024 - 1, 10);
+    expect(industryGrowthRate(2.8, 2.4, 1.35)).toBeCloseTo((1.028 * 1.024 - 1) * 1.35, 10);
+    expect(industryGrowthRate(-1.4, 1, 1)).toBeLessThan(0);
+
     const world = makeWorld();
     world.economy.gdpGrowth = 2.8;
+    world.economy.inflation = 2.4;
     updateEconomyMonthly(world);
     for (const industry of Object.values(world.industries)) {
+      const expected = industryGrowthRate(2.8, 2.4, INDUSTRIES[industry.id].growthBeta);
       expect(industry.growthRate).toBeGreaterThan(-0.03);
-      expect(industry.growthRate).toBeLessThan(0.04);
+      expect(industry.growthRate).toBeLessThan(0.1);
+      expect(Math.abs(industry.growthRate - expected)).toBeLessThanOrEqual(0.0160001);
     }
   });
 

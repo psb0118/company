@@ -105,6 +105,46 @@ describe('acquisition market power review', () => {
     expect(target.bankrupt).toBe(false);
   });
 
+  it('counts the brand uplift of acquired products in market-power review', () => {
+    const world = makeWorld();
+    const acquirer = playerOf(world);
+    const target = aiByIndustry(world, 'finance');
+    const competitor = aiByIndustry(world, 'auto');
+    setProducts(acquirer, ['it', 'auto']);
+    setProducts(target, ['finance']);
+    const referencePrice = activeProducts(target)[0]?.price ?? 1;
+    setProducts(competitor, ['finance']);
+    leaveActive(world, [acquirer, target, competitor]);
+    for (const company of [acquirer, target, competitor]) {
+      company.employees = [];
+      company.facilities = [];
+      company.strategy = 'growth';
+      company.reputation = 50;
+    }
+    acquirer.brand = 99;
+    acquirer.tech = 80;
+    acquirer.cash = 1e15;
+    target.brand = 5;
+    target.tech = 70;
+    target.cash = 0;
+    competitor.brand = 45;
+    competitor.tech = 70;
+    for (const product of [...activeProducts(target), ...activeProducts(competitor)]) {
+      product.quality = 85;
+      product.techLevel = 70;
+      product.price = referencePrice;
+    }
+    for (const product of activeProducts(target)) product.brand = 5;
+    for (const product of activeProducts(competitor)) product.brand = 45;
+
+    const power = acquisitionMarketPower(acquirer, target, world);
+    expect(power.dominantIndustries.map((item) => item.industry).sort()).toEqual(['auto', 'finance', 'it']);
+    const result = acquireCompany(acquirer, target, world);
+    expect(result.ok).toBe(false);
+    expect(result.message).toContain('시장 집중 제한');
+    expect(target.bankrupt).toBe(false);
+  });
+
   it('does not count an industry below the tracked-share threshold', () => {
     const world = makeWorld();
     const acquirer = playerOf(world);

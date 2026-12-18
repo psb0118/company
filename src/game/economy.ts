@@ -5,6 +5,11 @@ import { addNews } from './news';
 import { clamp, formatNumber, monthLabel, rand, randRange } from './rng';
 
 const CYCLE_ORDER: CyclePhase[] = ['expansion', 'peak', 'recession', 'trough'];
+const GDP_RESPONSE = 0.018;
+const CONFIDENCE_RESPONSE = 0.018;
+const UNEMPLOYMENT_RESPONSE = 0.01;
+const INFLATION_RESPONSE = 0.015;
+const INTEREST_RESPONSE = 0.02;
 
 function cycleTargets(phase: CyclePhase): { growth: number; confidence: number } {
   switch (phase) {
@@ -40,20 +45,25 @@ export function updateEconomyDaily(world: WorldState): void {
   const targets = cycleTargets(economy.cycle);
   const noise = (rand(world) - 0.5) * 0.02;
 
-  economy.gdpGrowth += (targets.growth - economy.gdpGrowth) * 0.0035 + noise;
+  economy.gdpGrowth += (targets.growth - economy.gdpGrowth) * GDP_RESPONSE + noise;
   const confidenceTarget = targets.confidence + economy.gdpGrowth * 1.2 - Math.max(0, economy.inflation - 3) * 2.2;
-  economy.consumerConfidence += (clamp(confidenceTarget, 15, 90) - economy.consumerConfidence) * 0.006;
+  economy.consumerConfidence += (clamp(confidenceTarget, 15, 90) - economy.consumerConfidence) * CONFIDENCE_RESPONSE;
   const unemploymentTarget = 6.2 - economy.gdpGrowth * 0.55 + (economy.cycle === 'recession' ? 0.6 : 0);
-  economy.unemployment += (clamp(unemploymentTarget, 2, 12) - economy.unemployment) * 0.002;
+  economy.unemployment += (clamp(unemploymentTarget, 2, 12) - economy.unemployment) * UNEMPLOYMENT_RESPONSE;
   const inflationTarget = 1.2 + economy.gdpGrowth * 0.42 + (economy.commodityIndex - 1) * 2.6;
-  economy.inflation += (clamp(inflationTarget, -1.5, 12) - economy.inflation) * 0.0025;
+  economy.inflation += (clamp(inflationTarget, -1.5, 12) - economy.inflation) * INFLATION_RESPONSE;
   const taylorTarget = 1.6 + economy.inflation * 1.25 + Math.max(0, economy.gdpGrowth - 2.5) * 0.5;
-  economy.interestRate += (clamp(taylorTarget, 0.4, 14) - economy.interestRate) * 0.006;
+  economy.interestRate += (clamp(taylorTarget, 0.4, 14) - economy.interestRate) * INTEREST_RESPONSE;
   economy.commodityIndex += ((1 + economy.inflation * 0.004 + economy.gdpGrowth * 0.0007) - economy.commodityIndex) * 0.01 + noise * 0.35;
   economy.commodityIndex = clamp(economy.commodityIndex, 0.65, 2.2);
   const exchangeTarget = 1250 + economy.interestRate * 22 - economy.gdpGrowth * 8;
   economy.exchangeRate += (exchangeTarget - economy.exchangeRate) * 0.004 + (rand(world) - 0.5) * 0.6;
   economy.exchangeRate = clamp(economy.exchangeRate, 900, 1900);
+}
+
+/** Nominal industry growth: real GDP adjusted by beta plus inflation. */
+export function industryGrowthRate(gdpGrowth: number, inflation: number, growthBeta: number): number {
+  return ((1 + gdpGrowth / 100) * (1 + inflation / 100) - 1) * growthBeta;
 }
 
 export function updateEconomyMonthly(world: WorldState): void {
@@ -77,8 +87,12 @@ export function updateEconomyMonthly(world: WorldState): void {
     const def = INDUSTRIES[industryId];
     const state = world.industries[industryId];
     const noise = randRange(world, -0.012, 0.012);
-    // GDP growth is stored in percentage points; industry growth is a decimal fraction.
-    const growth = clamp((economy.gdpGrowth / 100) * 0.32 * def.growthBeta + noise + randRange(world, -0.004, 0.004), -0.12, 0.16);
+    // GDP and inflation are percentage points; industry growth is a decimal fraction.
+    const growth = clamp(
+      industryGrowthRate(economy.gdpGrowth, economy.inflation, def.growthBeta) + noise + randRange(world, -0.004, 0.004),
+      -0.12,
+      0.16,
+    );
     state.growthRate = growth;
     // Market size compounds daily in GameEngine; monthly close only refreshes the growth rate.
     state.demandIndex = clamp(0.7 + economy.consumerConfidence / 140, 0.5, 1.4);

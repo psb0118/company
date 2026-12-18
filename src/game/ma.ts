@@ -30,33 +30,47 @@ function companyIndustryWeights(world: WorldState, company: Company): Map<Indust
   return weights;
 }
 
+/** Mirrors the brand and technology transfer in acquireCompany without mutating the world. */
+function acquisitionPreviewCompany(acquirer: Company, target: Company): Company {
+  if (acquirer.id === target.id) return acquirer;
+  const transferredProducts = target.products
+    .filter((product) => product.status === 'active')
+    .map((product) => ({
+      ...product,
+      brand: acquirer.brand * 0.7 + product.brand * 0.3,
+    }));
+  return {
+    ...acquirer,
+    brand: clamp(acquirer.brand + Math.min(4, target.brand * 0.12), 0, 99),
+    tech: clamp(acquirer.tech * 0.75 + target.tech * 0.25, 0, 100),
+    products: [...acquirer.products, ...transferredProducts],
+  };
+}
+
 /** Estimates post-acquisition industry shares and global AI valuation share before a deal. */
 export function acquisitionMarketPower(
   acquirer: Company,
   target: Company,
   world: WorldState,
 ): AcquisitionMarketPower {
-  const activeCompanies = world.companies.filter((company) => !company.bankrupt);
+  const preview = acquisitionPreviewCompany(acquirer, target);
   const totals = new Map<IndustryId, number>();
-  const weightsByCompany = new Map<string, Map<IndustryId, number>>();
-  for (const company of activeCompanies) {
-    const weights = companyIndustryWeights(world, company);
-    weightsByCompany.set(company.id, weights);
+  const addWeights = (weights: Map<IndustryId, number>) => {
     for (const [industry, weight] of weights) {
       totals.set(industry, (totals.get(industry) ?? 0) + weight);
     }
+  };
+  for (const company of world.companies) {
+    if (company.bankrupt || company.id === acquirer.id || company.id === target.id) continue;
+    addWeights(companyIndustryWeights(world, company));
   }
-
-  const acquirerWeights = weightsByCompany.get(acquirer.id) ?? new Map<IndustryId, number>();
-  const targetWeights = acquirer.id === target.id
-    ? new Map<IndustryId, number>()
-    : weightsByCompany.get(target.id) ?? new Map<IndustryId, number>();
+  const acquirerWeights = companyIndustryWeights(world, preview);
+  addWeights(acquirerWeights);
   const dominantIndustries: Array<{ industry: IndustryId; share: number }> = [];
   for (const industry of INDUSTRY_IDS) {
     const total = totals.get(industry) ?? 0;
     if (total <= 0) continue;
-    const combined = (acquirerWeights.get(industry) ?? 0) + (targetWeights.get(industry) ?? 0);
-    const share = combined / total;
+    const share = (acquirerWeights.get(industry) ?? 0) / total;
     if (share >= MARKET_POWER_SHARE_THRESHOLD) dominantIndustries.push({ industry, share });
   }
 

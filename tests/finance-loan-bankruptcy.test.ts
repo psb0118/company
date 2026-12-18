@@ -277,7 +277,7 @@ describe('acquisition boundaries', () => {
     target.loans = [];
     target.debt = 10_000_000_000;
     const beforeDebt = acquirer.debt;
-    acquirer.cash = 1_000_000_000_000;
+    acquirer.cash = 1_000_000_000_000_000;
 
     expect(acquireCompany(acquirer, target, world).ok).toBe(true);
     expect(acquirer.debt - beforeDebt).toBeCloseTo(10_000_000_000, 0);

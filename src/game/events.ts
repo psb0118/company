@@ -29,7 +29,7 @@ const ECONOMY_EVENTS: EventDefinition[] = [
     body: () => '물가 압력이 커지며 기준금리가 인상되었습니다. 차입 비용이 증가합니다.',
     weight: 10,
     importance: 3,
-    condition: (world) => world.economy.inflation > 2.8,
+    condition: (world) => world.economy.inflation > 2.5,
     apply: (world) => {
       world.economy.interestRate = clamp(world.economy.interestRate + 0.5, 0.4, 14);
       addEffect(world, {

@@ -373,7 +373,7 @@ function decisionInterval(company: Company): number {
 function runCompanyDecision(world: WorldState, company: Company): void {
   const profile = company.ai;
   if (!profile) return;
-  const difficultyFactor = world.difficulty === 'hard' ? 1.12 : world.difficulty === 'easy' ? 0.9 : 1;
+  const difficultyFactor = world.difficulty === 'hard' ? 1.25 : world.difficulty === 'easy' ? 0.9 : 1;
   ensureStaffing(world, company);
   maybeChangeStrategy(world, company);
   adjustPrices(world, company);
