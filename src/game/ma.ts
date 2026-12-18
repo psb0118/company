@@ -1,8 +1,78 @@
-import type { Company, Employee, WorldState } from '../types/game';
+import type { Company, Employee, IndustryId, WorldState } from '../types/game';
+import { INDUSTRY_IDS } from './constants';
 import { managementCapacity } from './employees';
 import { addCash, productUnitCost, syncDebt, valuationOf } from './finance';
+import { activeProducts, productAttractiveness } from './market';
 import { addNews } from './news';
 import { clamp, makeId } from './rng';
+
+export const MARKET_POWER_SHARE_THRESHOLD = 0.5;
+export const MAX_DOMINANT_INDUSTRIES = 2;
+export const AI_VALUATION_SHARE_LIMIT = 0.45;
+
+export interface AcquisitionMarketPower {
+  dominantIndustries: Array<{ industry: IndustryId; share: number }>;
+  aiValuationShare: number | null;
+}
+
+function companyIndustryWeights(world: WorldState, company: Company): Map<IndustryId, number> {
+  const weights = new Map<IndustryId, number>();
+  for (const product of activeProducts(company)) {
+    let demandMultiplier = 1;
+    for (const effect of world.effects) {
+      if (effect.companyId && effect.companyId !== company.id) continue;
+      if (effect.industry && effect.industry !== product.industry) continue;
+      demandMultiplier *= effect.demandMultiplier;
+    }
+    const weight = productAttractiveness(world, company, product) * demandMultiplier;
+    weights.set(product.industry, (weights.get(product.industry) ?? 0) + weight);
+  }
+  return weights;
+}
+
+/** Estimates post-acquisition industry shares and global AI valuation share before a deal. */
+export function acquisitionMarketPower(
+  acquirer: Company,
+  target: Company,
+  world: WorldState,
+): AcquisitionMarketPower {
+  const activeCompanies = world.companies.filter((company) => !company.bankrupt);
+  const totals = new Map<IndustryId, number>();
+  const weightsByCompany = new Map<string, Map<IndustryId, number>>();
+  for (const company of activeCompanies) {
+    const weights = companyIndustryWeights(world, company);
+    weightsByCompany.set(company.id, weights);
+    for (const [industry, weight] of weights) {
+      totals.set(industry, (totals.get(industry) ?? 0) + weight);
+    }
+  }
+
+  const acquirerWeights = weightsByCompany.get(acquirer.id) ?? new Map<IndustryId, number>();
+  const targetWeights = acquirer.id === target.id
+    ? new Map<IndustryId, number>()
+    : weightsByCompany.get(target.id) ?? new Map<IndustryId, number>();
+  const dominantIndustries: Array<{ industry: IndustryId; share: number }> = [];
+  for (const industry of INDUSTRY_IDS) {
+    const total = totals.get(industry) ?? 0;
+    if (total <= 0) continue;
+    const combined = (acquirerWeights.get(industry) ?? 0) + (targetWeights.get(industry) ?? 0);
+    const share = combined / total;
+    if (share >= MARKET_POWER_SHARE_THRESHOLD) dominantIndustries.push({ industry, share });
+  }
+
+  let aiValuationShare: number | null = null;
+  if (!acquirer.isPlayer) {
+    const activeAI = world.companies.filter((company) => !company.isPlayer && !company.bankrupt);
+    const totalValuation = activeAI.reduce((total, company) => total + Math.max(0, valuationOf(company, world)), 0);
+    if (totalValuation > 0) {
+      const combinedValuation =
+        Math.max(0, valuationOf(acquirer, world)) + Math.max(0, valuationOf(target, world));
+      aiValuationShare = combinedValuation / totalValuation;
+    }
+  }
+
+  return { dominantIndustries, aiValuationShare };
+}
 
 export function acquisitionPrice(target: Company, world: WorldState): number {
   return Math.round(Math.max(valuationOf(target, world) * 1.15, target.debt * 1.05));
@@ -17,6 +87,19 @@ export function canAcquire(acquirer: Company, target: Company, world: WorldState
   const inheritedOverdraft = Math.max(0, -target.cash);
   if (acquirer.cash < price + inheritedOverdraft) {
     return { ok: false, reason: `인수 대금과 승계 당좌차월을 감당할 현금이 부족합니다. 필요: ${((price + inheritedOverdraft) / 1e8).toFixed(0)}억원` };
+  }
+  const power = acquisitionMarketPower(acquirer, target, world);
+  if (power.dominantIndustries.length > MAX_DOMINANT_INDUSTRIES) {
+    return {
+      ok: false,
+      reason: `시장 집중 제한: 인수 후 게임 내 점유율 50% 이상인 산업이 ${power.dominantIndustries.length}개가 됩니다. (최대 ${MAX_DOMINANT_INDUSTRIES}개)`,
+    };
+  }
+  if (power.aiValuationShare !== null && power.aiValuationShare > AI_VALUATION_SHARE_LIMIT) {
+    return {
+      ok: false,
+      reason: `시장 집중 제한: 인수 후 AI 기업가치 비중이 ${(power.aiValuationShare * 100).toFixed(1)}%로 45%를 넘습니다.`,
+    };
   }
   return { ok: true };
 }
@@ -107,7 +190,8 @@ export function aiAcquisition(world: WorldState, acquirer: Company): void {
       !company.bankrupt &&
       company.id !== acquirer.id &&
       company.cash < 0 &&
-      acquisitionPrice(company, world) < acquirer.cash * 0.8,
+      acquisitionPrice(company, world) < acquirer.cash * 0.8 &&
+      canAcquire(acquirer, company, world).ok,
   );
   if (candidates.length === 0) return;
   const target = candidates.sort((a, b) => valuationOf(a, world) - valuationOf(b, world))[0];

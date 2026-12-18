@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { createNewGame } from '../src/game/founding';
 import { GameEngine } from '../src/game/engine';
 import { INDUSTRY_IDS } from '../src/game/constants';
-import { industryMarketConcentration } from '../src/game/market';
+import { companyRelativeShare, industryMarketConcentration } from '../src/game/market';
 import { valuationOf } from '../src/game/finance';
 import type { Difficulty, FoundingConfig, IndustryId } from '../src/types/game';
 
@@ -36,6 +36,10 @@ interface RunSummary {
   targetEntrants: number;
   targetActive: number;
   topValuationShare: number;
+  peakMonthlyTopValuationShare: number;
+  top3ValuationShare: number;
+  valuationHhi: number;
+  maxDominantMarkets: number;
   maxConcentration: number;
   activeByIndustry: Record<IndustryId, number>;
 }
@@ -57,7 +61,12 @@ function makeWorld(difficulty: Difficulty, randomValue: number) {
   return world;
 }
 
-function summarize(world: ReturnType<typeof createNewGame>, difficulty: Difficulty): RunSummary {
+function summarize(
+  world: ReturnType<typeof createNewGame>,
+  difficulty: Difficulty,
+  peakMonthlyTopValuationShare: number,
+  maxDominantMarkets: number,
+): RunSummary {
   const ai = world.companies.filter((company) => !company.isPlayer);
   const initialAI = ai.filter((company) => company.foundedDay < 0);
   const entrants = ai.filter((company) => company.foundedDay >= 0);
@@ -66,6 +75,7 @@ function summarize(world: ReturnType<typeof createNewGame>, difficulty: Difficul
   const bankruptInitial = bankrupt.filter((company) => company.foundedDay < 0);
   const bankruptEntrants = bankrupt.filter((company) => company.foundedDay >= 0);
   const valuations = active.map((company) => Math.max(0, valuationOf(company, world)));
+  const sortedValuations = valuations.slice().sort((a, b) => b - a);
   const totalValuation = valuations.reduce((total, value) => total + value, 0);
   const activeByIndustry = Object.fromEntries(
     INDUSTRY_IDS.map((industry) => [
@@ -85,7 +95,17 @@ function summarize(world: ReturnType<typeof createNewGame>, difficulty: Difficul
       entrants.length > 0 ? (entrants.length - bankruptEntrants.length) / entrants.length : null,
     targetEntrants: entrants.filter((company) => TARGET_INDUSTRIES.includes(company.industry)).length,
     targetActive: active.filter((company) => TARGET_INDUSTRIES.includes(company.industry)).length,
-    topValuationShare: totalValuation > 0 ? Math.max(...valuations) / totalValuation : 0,
+    topValuationShare: totalValuation > 0 ? (sortedValuations[0] ?? 0) / totalValuation : 0,
+    peakMonthlyTopValuationShare,
+    top3ValuationShare:
+      totalValuation > 0
+        ? sortedValuations.slice(0, 3).reduce((total, value) => total + value, 0) / totalValuation
+        : 0,
+    valuationHhi:
+      totalValuation > 0
+        ? valuations.reduce((total, value) => total + (value / totalValuation) ** 2, 0)
+        : 0,
+    maxDominantMarkets,
     maxConcentration: Math.max(...INDUSTRY_IDS.map((industry) => industryMarketConcentration(world, industry))),
     activeByIndustry,
   };
@@ -99,9 +119,29 @@ describe('autonomous competitor balance', () => {
       for (const randomValue of MEASUREMENT_SEEDS) {
         const world = makeWorld(difficulty, randomValue);
         const engine = new GameEngine(world);
-        engine.stepDays(360 * SIMULATION_YEARS);
+        let peakMonthlyTopValuationShare = 0;
+        let maxDominantMarkets = 0;
+        for (let day = 1; day <= 360 * SIMULATION_YEARS; day += 1) {
+          engine.stepDay();
+          if (day % 30 !== 0) continue;
+          const active = world.companies.filter((company) => !company.isPlayer && !company.bankrupt);
+          const valuations = active.map((company) => Math.max(0, valuationOf(company, world)));
+          const totalValuation = valuations.reduce((total, value) => total + value, 0);
+          if (totalValuation > 0) {
+            peakMonthlyTopValuationShare = Math.max(
+              peakMonthlyTopValuationShare,
+              Math.max(...valuations) / totalValuation,
+            );
+          }
+          for (const company of active) {
+            const dominantMarkets = INDUSTRY_IDS.filter(
+              (industry) => companyRelativeShare(world, company, industry) >= 0.5,
+            ).length;
+            maxDominantMarkets = Math.max(maxDominantMarkets, dominantMarkets);
+          }
+        }
         expect(world.clock.day).toBe(360 * SIMULATION_YEARS);
-        summaries.push(summarize(world, difficulty));
+        summaries.push(summarize(world, difficulty, peakMonthlyTopValuationShare, maxDominantMarkets));
       }
     }
 
@@ -124,6 +164,9 @@ describe('autonomous competitor balance', () => {
       expect(summary.survivalRate).toBeGreaterThanOrEqual(0.3);
       expect(summary.survivalRate).toBeLessThanOrEqual(0.95);
       expect(summary.topValuationShare).toBeLessThanOrEqual(0.5);
+      expect(summary.peakMonthlyTopValuationShare).toBeLessThanOrEqual(0.5);
+      expect(summary.valuationHhi).toBeLessThanOrEqual(0.25);
+      expect(summary.maxDominantMarkets).toBeLessThanOrEqual(3);
       expect(summary.maxConcentration).toBeLessThanOrEqual(1);
       if (summary.entrantSurvivalRate !== null) {
         expect(summary.entrantSurvivalRate).toBeGreaterThanOrEqual(0);
@@ -145,6 +188,9 @@ describe('autonomous competitor balance', () => {
     expect(easySurvival).toBeGreaterThan(normalSurvival);
     expect(normalSurvival).toBeGreaterThan(hardSurvival);
     expect(average('easy', (summary) => summary.topValuationShare)).toBeLessThanOrEqual(0.5);
+    expect(average('hard', (summary) => summary.topValuationShare)).toBeLessThanOrEqual(0.4);
+    expect(average('hard', (summary) => summary.top3ValuationShare)).toBeLessThanOrEqual(0.7);
+    expect(average('hard', (summary) => summary.valuationHhi)).toBeLessThanOrEqual(0.22);
     expect(average('hard', (summary) => summary.activeAI)).toBeGreaterThanOrEqual(3);
   }, 240_000);
 });

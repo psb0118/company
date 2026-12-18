@@ -87,17 +87,31 @@ function adjustPrices(world: WorldState, company: Company): void {
   }
 }
 
+/** Marketing multiplier: 1.2 when the company trails a rival (AI or player) in any market it serves. */
+export function aiCompetitivePressure(world: WorldState, company: Company): number {
+  const industries = new Set(activeProducts(company).map((product) => product.industry));
+  if (industries.size === 0) return 1;
+  for (const industry of industries) {
+    const snapshot = world.market[industry];
+    if (!snapshot || snapshot.totalShareTracked <= 0) continue;
+    const ownShare = companyRelativeShare(world, company, industry);
+    if (ownShare <= 0) continue;
+    let leaderShare = 0;
+    for (const entry of snapshot.entries) {
+      if (entry.companyId === company.id) continue;
+      const rivalShare = entry.share / snapshot.totalShareTracked;
+      if (rivalShare > leaderShare) leaderShare = rivalShare;
+    }
+    if (leaderShare > ownShare) return 1.2;
+  }
+  return 1;
+}
+
 function adjustMarketing(world: WorldState, company: Company): void {
   const profile = company.ai;
   if (!profile) return;
   const revenue = monthlyRevenue(company);
-  const player = world.companies.find((item) => item.isPlayer && !item.bankrupt);
-  let pressure = 1;
-  if (player) {
-    const playerShare = companyRelativeShare(world, player, player.industry);
-    const ownShare = companyRelativeShare(world, company, company.industry);
-    if (ownShare > 0 && playerShare > ownShare * 0.55) pressure = 1.2;
-  }
+  const pressure = aiCompetitivePressure(world, company);
   const strategyRate: Record<StrategyId, number> = {
     growth: 0.045,
     profit: 0.022,
